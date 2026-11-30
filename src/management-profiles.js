@@ -12,14 +12,19 @@ export function managementProfile(entity) {
     const resources=BUILTIN_RESOURCES.find(r=>r.contentHash===digest)?.resources||[];
     return { ...clone(matched), templates:clone(matched.templates.filter(t=>!resources.some(r=>r.labels.some(label=>t.label.includes(label))))), match:matched.name === entity.name ? 'exact' : 'renamed', verified:true };
   }
+  const name = entity?.name?.trim() || '';
+  const support = byName.get(name);
+  if (entity?.explicitAuxiliary === true || support?.role === 'support' ||
+      /(?:思维链|选项栏|附加规则|附加约束|辅助规则|附属规则|配套规则)(?:[（(][^）)]*[）)])?$/.test(name) ||
+      /[·・]\s*[^·・]*(?:详解|初始技能|特效样式|模拟格式)$/.test(name)) {
+    return {name, role:'support', parent:support?.parent || null, family:'support', templates:[], workflows:[], variantGroup:null,
+      verified:false, match:named ? 'changed' : 'unknown', note:'在附加库中选用。'};
+  }
   return { name:entity?.name || '未知词条', role:'primary', family:'archive', templates:clone(generic), workflows:['cycle','simulation'], variantGroup:null, verified:false, match:named ? 'changed' : 'unknown', note:named ? '同名词条正文与已配置版本不同，使用通用记录；不套用旧版专用字段。' : '尚无专用配置，仍可查看完整规则、补录记录与核对正文；专用机制待核对。' };
 }
 export function configuredProfiles() { return clone(PROFILE_DATA); }
 export function isSupplementEntry(entry,profile=managementProfile(entry)){
-  if(profile.verified)return profile.role==='support';
-  if(entry.explicitAuxiliary===true)return true;
-  return /(?:思维链|选项栏|附加规则|附加约束|辅助规则)(?:[（(][^）)]*[）)])?$/.test(entry.name.trim())||
-    /[·・]\s*[^·・]*(?:详解|初始技能|特效样式|模拟格式)$/.test(entry.name.trim());
+  return profile.role==='support';
 }
 export function assertProfileRegistration(entry, companions, powers) {
   assert(![entry,...companions].some(isDedicatedEntry),'太始天只在专用模块启用，请使用顶部模块开关；通用词条不再接入太始天');

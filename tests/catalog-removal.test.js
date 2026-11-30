@@ -49,14 +49,19 @@ test('catalog shows primary and supplemental rules in disjoint groups',()=>{
     {comment:'星图 · 新版',content:'独立机制。'},
     {comment:'星图·路径详解',content:'星图补充条款。'},
     {comment:'变更顺序',content:'全局补充。',auxiliary:true},
+    {comment:'文明之光系统·文明阶段',content:'玩家修改过的文明阶段补充。'},
+    {comment:'星图配套规则（新版）',content:'玩家自编的配套规则。'},
   ]},'私人世界书');
   const official=builtinEntries();
   const grouped=catalogGroups([...imported,...official]);
   const main=grouped.main.flatMap(root=>root.groups.flatMap(group=>group.entries));
   const supplements=grouped.supplements.flatMap(group=>group.entries);
+  assert.equal(grouped.mainCount,main.length);
+  assert.equal(grouped.supplementCount,supplements.length);
   assert.equal(main.length+supplements.length,imported.length+official.length);
   assert(main.includes(imported[0]));
-  assert(supplements.includes(imported[1])&&supplements.includes(imported[2]));
+  assert(imported.slice(1).every(entry=>supplements.includes(entry)&&!main.includes(entry)));
+  assert(grouped.supplements.find(group=>group.label==='文明之光系统').entries.includes(imported[3]));
   assert(official.every(entry=>entry.auxiliary?supplements.includes(entry):main.includes(entry)));
   assert.throws(()=>assertProfileRegistration(imported[0],[main.find(entry=>entry.id!==imported[0].id)],{}),/附加库只能选/);
   assert.throws(()=>assertProfileRegistration(imported[1],[],{}),/辅助规则/);

@@ -19,7 +19,7 @@ export function catalogGroups(entries){
     if(isDedicatedEntry(entry))continue;
     const profile=managementProfile(entry);
     if(isSupplementEntry(entry,profile)){
-      const name=profile.verified?(profile.parent||'通用附加规则'):entry.book;
+      const name=profile.parent || (profile.verified ? '通用附加规则' : entry.book);
       if(!supplements.has(name))supplements.set(name,[]);
       supplements.get(name).push(entry);
       continue;
@@ -36,6 +36,7 @@ export function catalogGroups(entries){
   for(const root of main){
     root.groups=root.groups.filter(group=>group.entries.length);
     for(const group of root.groups)group.entries.sort(order);
+    root.count=root.groups.reduce((sum,group)=>sum+group.entries.length,0);
   }
-  return {main:main.filter(root=>root.groups.length),supplements:[...supplements].sort(([a],[b])=>compare(a,b)).map(([label,entries])=>({label,entries:entries.sort(order)}))};
+  return {main:main.filter(root=>root.count),mainCount:main.reduce((sum,root)=>sum+root.count,0),supplementCount:[...supplements.values()].reduce((sum,entries)=>sum+entries.length,0),supplements:[...supplements].sort(([a],[b])=>compare(a,b)).map(([label,entries])=>({label,entries:entries.sort(order)}))};
 }
