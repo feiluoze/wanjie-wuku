@@ -4,6 +4,7 @@ export { validateCreationProgress } from './state-validation.js';
 import {assert,clone,hash,stable,text,ARCHIVE_TEXT_FORMAT} from './core.js';
 import {archiveCurrent,findArchiveObject} from './archives.js';
 import {resolveArchiveEvidence} from './archive-evidence.js';
+import {archiveReadAnchor} from './archive-tags.js';
 import {terminalDeliveryCurrent} from './terminal-results.js';
 
 const final=s=>['completed','failed'].includes(s);
@@ -28,8 +29,7 @@ export function normalizeCreationResults(raw,state,power,sources,chat,changes){
   assert(item.status!=='completed'||refs.length,'完成必须关联实际已建立成果');
   const recovery=Boolean(o.progress&&!creationProgressCurrent(o,chat));
   if(o.progress&&!recovery){assert(!final(o.progress.status)||item.status===o.progress.status,'已结束拟定不能改回进行中');assert(e.source.index!==o.progress.anchor.index||e.source.textHash!==o.progress.anchor.textHash||item.status===o.progress.status,'同一正文不能重复改判拟定状态');}
-  const {index,swipeId,length,textHash,format}=e.source;
-  return {creationId:o.id,title:o.title,refs,recovery,beforeHash:hash(stable(o.progress||null)),progress:{status:item.status,summary:item.summary.trim(),quote:e.quote,anchor:{index,swipeId,length,textHash,...(format?{format}:{})},at:Date.now()}};
+  return {creationId:o.id,title:o.title,refs,recovery,beforeHash:hash(stable(o.progress||null)),progress:{status:item.status,summary:item.summary.trim(),quote:e.quote,anchor:archiveReadAnchor(e.source),at:Date.now()}};
  });
 }
 export function applyCreationResults(state,changes,chosen,power,archiveChanges,archiveChosen,chat){

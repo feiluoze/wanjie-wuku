@@ -4,6 +4,7 @@ export { validateTerminalProgress } from './state-validation.js';
 import { assert, clone, hash, stable, text, archiveText, ARCHIVE_TEXT_FORMAT } from './core.js';
 import { isArchiveDialogue, archiveEvidenceText } from './archives.js';
 import { resolveArchiveEvidence } from './archive-evidence.js';
+import {archiveReadAnchor} from './archive-tags.js';
 
 
 const final = status => ['completed', 'failed'].includes(status);
@@ -28,8 +29,7 @@ export function normalizeTerminalResults(raw, state, power, sources, chat) {
     const quote=evidence.quote;
     const recovery=Boolean(o.progress&&!terminalProgressCurrent(o,chat));
     if(o.progress&&!recovery){assert(!final(o.progress.status)||item.status===o.progress.status,'已结束安排不能由AI改回执行中，请另建新安排');assert(evidence.source.index!==o.progress.anchor.index||evidence.source.textHash!==o.progress.anchor.textHash||item.status===o.progress.status,'同一段正文不能重复改判安排状态');}
-    const {index,swipeId,length,textHash,format}=evidence.source;
-    const progress={status:item.status,summary,quote,anchor:{index,swipeId,length,textHash,...(format?{format}:{})},at:Date.now()};
+    const progress={status:item.status,summary,quote,anchor:archiveReadAnchor(evidence.source),at:Date.now()};
     return {orderId:o.id,title:o.title,progress,beforeHash:hash(stable(o.progress||null)),recovery};
   });
 }

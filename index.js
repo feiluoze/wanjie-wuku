@@ -942,6 +942,7 @@ export class WukuApp {
       case 'archive-range': return this.openArchiveRange();
       case 'archive-read-range': return this.openArchiveRange(true);
       case 'restore-story-branch': return this.restoreStoryBranch(data.id);
+      case 'archive-tag-preview': return this.previewArchiveTagRead(data);
       case 'save-archive-range': return this.saveArchiveRange(data);
       case 'terminal-review':
       case 'review-archives': return this.reviewArchives({ rescan: true });

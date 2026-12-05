@@ -8,6 +8,7 @@ import {validateTaishiTime} from './state-validation.js';
 import {recoverArchiveSummary} from './archive-summary.js';
 import {parseFinalJSON} from './json-final.js';
 import { ARCHIVE_READ_FORMAT, withoutThoughts, statusSnapshots } from './archive-reader.js';
+import {filterArchiveTags,validArchiveReadFilter} from './archive-tags.js';
 export { ARCHIVE_READ_FORMAT } from './archive-reader.js';
 import {validateWorldStructure} from './taishi-structure.js';
 import {validateTaishiBuild} from './taishi-build.js';
@@ -27,7 +28,7 @@ import { isTaishi } from './taishi.js';
 import {validatePeopleControls} from './taishi-people.js';
 import { stripVariableReceipts } from './receipt.js';
 export { stripVariableReceipts } from './receipt.js';
-export const VERSION = '1.7.10';
+export const VERSION = '1.7.11';
 export const MODULE_ID = 'wanjie_wuku_general';
 export const ASYNC_MARKER = 'WJWK_ASYNC_REQUEST_V1';
 export const STATE_MARKER = 'WJWK_COMMITTED_STATE_V1';
@@ -77,7 +78,8 @@ export function archiveText(value) {
 // Versioned reader: body/settlement and explicitly marked status snapshots; no planning.
 export function archiveReadText(value,options){
  const clean=withoutThoughts(value,options),body=archiveText(clean),snapshots=statusSnapshots(withoutMvuDisplay(clean).replace(variableBlocks(),''),options);
- return [body,...snapshots.map(s=>'<WJWK-status>\n'+s+'\n</WJWK-status>')].filter(Boolean).join('\n\n').trim();
+ const readable=[body,...snapshots.map(s=>'<WJWK-status>\n'+s+'\n</WJWK-status>')].filter(Boolean).join('\n\n').trim();
+ return filterArchiveTags(readable,options?.readFilter);
 }
 export function chatHashes(chat = []) {
   return chat.map(m => {
@@ -493,7 +495,7 @@ export function validateState(data) {
     validateTaishiLocks(p.taishiLocks);
     validateArchiveBatch(p.archiveBatch);
     p.archiveReviewed ||= [];
-    for (const a of list(p.archiveReviewed, 100000, '档案核对进度')) assert(Number.isSafeInteger(a.index) && a.index >= 0 && Number.isSafeInteger(a.swipeId) && a.swipeId >= 0 && Number.isSafeInteger(a.length) && a.length >= 0 && /^[a-f0-9]{16}$/.test(a.textHash) && (a.format === undefined || a.format === ARCHIVE_TEXT_FORMAT || [ARCHIVE_READ_FORMAT,'archive-read-v2'].includes(a.format)), '档案核对进度无效');
+    for (const a of list(p.archiveReviewed, 100000, '档案核对进度')) assert(Number.isSafeInteger(a.index) && a.index >= 0 && Number.isSafeInteger(a.swipeId) && a.swipeId >= 0 && Number.isSafeInteger(a.length) && a.length >= 0 && /^[a-f0-9]{16}$/.test(a.textHash) && (a.readFilter === undefined || a.format === ARCHIVE_READ_FORMAT && validArchiveReadFilter(a.readFilter)) && (a.format === undefined || a.format === ARCHIVE_TEXT_FORMAT || [ARCHIVE_READ_FORMAT,'archive-read-v2'].includes(a.format)), '档案核对进度无效');
     if (p.archiveAuto !== undefined) p.archiveAuto = normalizeArchiveAuto(p.archiveAuto);
     if (p.autoArchiveStart !== undefined) assert(Number.isSafeInteger(p.autoArchiveStart) && p.autoArchiveStart >= 0, '自动更新起点无效');
     if (p.archiveReadRange !== undefined) p.archiveReadRange = normalizeArchiveRange(p.archiveReadRange);
@@ -532,7 +534,7 @@ export function validateState(data) {
         assert(['manual', 'story'].includes(row.source?.type) && text(row.source.note, 600).trim(), '经营档案缺少人工核对来源');
         assert(row.source.contextReset===undefined||typeof row.source.contextReset==='boolean','档案重核标记无效');
         if (row.source.type === 'story') { text(row.source.quote || '', 4000); text(row.source.ruleQuote || '', 1200); }
-        for (const a of [row.source.anchor, ...list(row.source.anchors || [], 1000, '档案来源')].filter(Boolean)) assert(Number.isSafeInteger(a.index) && a.index >= 0 && Number.isSafeInteger(a.swipeId) && a.swipeId >= 0 && (a.length === undefined || Number.isSafeInteger(a.length) && a.length >= 0) && /^[a-f0-9]{16}$/.test(a.textHash) && (a.format === undefined || a.format === ARCHIVE_TEXT_FORMAT || [ARCHIVE_READ_FORMAT,'archive-read-v2'].includes(a.format)), '经营档案剧情位置无效');
+        for (const a of [row.source.anchor, ...list(row.source.anchors || [], 1000, '档案来源')].filter(Boolean)) assert(Number.isSafeInteger(a.index) && a.index >= 0 && Number.isSafeInteger(a.swipeId) && a.swipeId >= 0 && (a.length === undefined || Number.isSafeInteger(a.length) && a.length >= 0) && /^[a-f0-9]{16}$/.test(a.textHash) && (a.readFilter === undefined || a.format === ARCHIVE_READ_FORMAT && validArchiveReadFilter(a.readFilter)) && (a.format === undefined || a.format === ARCHIVE_TEXT_FORMAT || [ARCHIVE_READ_FORMAT,'archive-read-v2'].includes(a.format)), '经营档案剧情位置无效');
         assert(row === r || row.history === undefined, '档案历史不可嵌套');
       }
     }

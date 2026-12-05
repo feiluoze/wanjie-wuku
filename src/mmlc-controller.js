@@ -8,7 +8,7 @@ import {archiveCurrent,archiveSource,saveArchive,saveArchiveUpdate} from './arch
 // Fixed author-declared starting facts; only a player's explicit confirmation adopts them.
 export function mmlcInitialRecords(){
  const content=id=>MMLC_RULEBOOK.entries.find(e=>e.uid===id)?.content||'';
- const six=[...content(3).matchAll(/【(汲能归元|定向爆发|八卦护身|万象观测|御器刻印|初步调律)】([^\n]+)/g)];
+ const six=[...content(3).matchAll(/^·\s*【(汲能归元|定向爆发|八卦护身|万象观测|御器刻印|初步调律)】[：:]\s*(.+)$/gm)];
  assert(six.length===6,'内置初授规则不完整，请先更新插件');
  return [
   {name:'本体修行',module:'body',type:'skill',details:{realm:'完美筑基',body:'识海与真元循环稳定成形，原有记忆、人格、意志与能力保留。',progress:'初始道域半径一公里，可依意愿缩小。'}},

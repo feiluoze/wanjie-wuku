@@ -12,6 +12,7 @@ test('bounded core is injected once, with macros replaced and no state mutations
  const {state,power}=setup(),before=stable(state),packet=buildInjection(state,{user:'李启龙',character:'阿青'});
  assert(MMLC_GAMEPLAY.length>16000);assert.equal(packet.split(`[${MMLC_BODY_RULES_MARKER}]`).length-1,1);
  assert(packet.includes(MMLC_CORE_RULES));assert(packet.length<6000);assert(!packet.includes(MMLC_GAMEPLAY));
+ assert.match(packet,/道源灵宝库/);assert.match(packet,/<MMLC-state>/);assert.doesNotMatch(packet,/<WJWK-option>/);
  assert(!packet.includes('{{user}}'));assert(!packet.includes(MMLC_ENTRY.content));assert.match(packet,/不是已经取得的成果清单/);assert.match(packet,/不每轮重新发放/);
  assert.equal(stable(state),before);assert.equal(Object.keys(power.archives||{}).length,0);assert.deepEqual(power.assets,{});
 });
@@ -36,4 +37,12 @@ test('chat and plain host hooks carry bounded rules once and exclude async/dry r
 test('draft selection stays bounded independently of full main-story rules',()=>{
  const {state}=setup();assert(buildInjection(state).includes(MMLC_CORE_RULES));assert(mmlcRuleSelection('arts','参悟混沌本源').text.length<=16000);
  const ui=Object.create(WorkbenchUI.prototype);ui.view={state};const html=ui.management(state,state.powers[MMLC_ENTRY.id],false,'off',null,[]);assert.match(html,/正文规则智能选取/);
+});
+
+test('main story picks the renumbered chapters for new and reorganized topics',()=>{
+ for(const [query,uid] of [['布阵制符',7],['玄黄仙舰编队',11],['傀儡机关与卜算',12],['道源灵宝库请宝',14]]){
+  const selection=mmlcBodySelection({query});
+  assert(selection.selected.some(chapter=>chapter.uid===uid),query);
+  assert(selection.characters<=selection.budget,query);
+ }
 });

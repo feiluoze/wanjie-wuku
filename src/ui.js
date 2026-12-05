@@ -63,7 +63,7 @@ export const workbenchAppearance = power => isMmlc(power) ? 'journey' : isTaishi
 const appearanceLabels = { arsenal:'能力藏馆', journey:'修行道场', taishi:'诸界观测台' };
 const moduleMarks = {land:'山',sect:'宗',arts:'经',body:'修',items:'器',spirits:'灵',fleet:'舟',projects:'研'};
 
-export const requiresFormValidation = action => ['archive-merge-compare','archive-merge-preview','frameworks-save','taishi-structure-save','taishi-civilization-save','taishi-schedule-test','taishi-schedule-save','taishi-relation-save','archive-batch-create', 'taishi-world-action-draft', 'taishi-setting-preview', 'taishi-clock-preview', 'taishi-descent-draft', 'taishi-evolve', 'taishi-draft-submit', 'taishi-people-save', 'archive-correct-draft', 'creation-draft', 'creation-refine', 'terminal-draft', 'terminal-confirm', 'save-archive-range', 'register', 'save-injection-rule', 'save-baseline', 'save-balances', 'save-settings', 'save-api-profile', 'role-save', 'save-management', 'save-workflow', 'save-archive', 'save-manual-story', 'save-memory', 'preview-memory'].includes(action);
+export const requiresFormValidation = action => ['archive-merge-compare','archive-merge-preview','frameworks-save','taishi-structure-save','taishi-civilization-save','taishi-schedule-test','taishi-schedule-save','taishi-relation-save','archive-batch-create', 'taishi-world-action-draft', 'taishi-setting-preview', 'taishi-clock-preview', 'taishi-descent-draft', 'taishi-evolve', 'taishi-draft-submit', 'taishi-people-save', 'archive-correct-draft', 'creation-draft', 'creation-refine', 'terminal-draft', 'terminal-confirm', 'archive-tag-preview', 'save-archive-range', 'register', 'save-injection-rule', 'save-baseline', 'save-balances', 'save-settings', 'save-api-profile', 'role-save', 'save-management', 'save-workflow', 'save-archive', 'save-manual-story', 'save-memory', 'preview-memory'].includes(action);
 
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const archiveStatus = r => r.status === 'active' ? ({ member: '在册', skill: '已掌握', bond: '有效' })[r.type] || ARCHIVE_STATUS.active : ARCHIVE_STATUS[r.status];
@@ -177,6 +177,9 @@ export class WorkbenchUI {
     this.root.addEventListener('scroll', closePowerMenus, { capture: true, signal: this.eventController.signal });
     addEventListener('resize', closePowerMenus, { signal: this.eventController.signal });
     listen('input', event => {
+      if(event.target.matches('[name=tagMode],[name=tagNames],[data-archive-range-mode],[data-archive-range-fields] input')){
+        event.target.form?.querySelector('[data-archive-tag-preview]')?.replaceChildren();
+      }
       if(event.target.matches('[data-mmlc-table-query]')){this.mmlcTableFilter={...this.mmlcTableFilter,query:event.target.value,page:0};this.updateMmlcTable();return;}
       if(event.target.matches('[data-taishi-query]')){this.taishiQuery=event.target.value;clearTimeout(this.taishiSearchTimer);this.taishiSearchTimer=setTimeout(()=>{if(!this.destroyed)this.render(this.view);},180);}
       if(event.target.matches('[data-library-query]')) { this.libraryFilter.query=event.target.value;this.libraryFilter.page=0;this.updateArchiveLibrary(); }
@@ -795,9 +798,20 @@ export class WorkbenchUI {
     const r=power.archiveReadRange||{mode:'recent',recent:24,from:1,to:null},auto=normalizeArchiveAuto(power.archiveAuto);
     const rangeFields=`<p>当前共 ${length} 层（含用户消息，仅读取角色正文）。</p><label>读取方式<select name="mode" data-archive-range-mode><option value="recent" ${r.mode==='recent'?'selected':''}>最近N层，随正文增长</option><option value="range" ${r.mode==='range'?'selected':''}>指定起止楼层</option></select></label><fieldset data-archive-range-fields="recent"><label>最近多少层<input type="number" name="recent" min="1" max="10000" required value="${r.recent}"></label></fieldset><fieldset data-archive-range-fields="range"><label>开始楼层<input type="number" name="from" min="1" max="1000000" required value="${r.from}"></label><label>结束楼层（留空跟随最新正文）<input type="number" name="to" min="1" max="1000000" value="${r.to??''}"></label></fieldset><div class="wjwk-toolbar">${btn('archive-batch',power.archiveBatch&&power.archiveBatch.cursor<power.archiveBatch.parts.length?'继续分批整理':'长历史分批整理','wjwk-link')}</div>`;
     const autoFields=manualOnly?'':`<h3>自动更新</h3><p data-wjwk-help>开启后，回复完成会自动整理并保存。</p><label>每几条角色回复更新一次<input type="number" name="every" min="1" max="12" required value="${auto.every}"></label><label>参考多少条前文<input type="number" name="context" min="0" max="80" required value="${auto.context}"></label><small>参考前文仅用于理解上下文，不重复记档。</small>${isTaishi(power)?'':`<label class="wjwk-checkbox"><input type="checkbox" name="combine" ${auto.combine?'checked':''}>与其他词条合并更新</label><small>多个词条同时勾选、设相同间隔并开启自动更新时，共用一次请求。</small>`}`;
+    const tagFilter=r.tagFilter, tagMode=tagFilter?.mode||'all';
+    const tags=`<section class="wjwk-form-section"><h3>正文标签</h3><p class="wjwk-muted">一对标签像一个盒子：&lt;summary&gt;内容&lt;/summary&gt;。填 summary 就能跳过这一块；如果剧情都在 &lt;story&gt; 里，就选「只读指定标签」并填 story。不知道填什么，选「按原样读取」。</p><label>标签读取方式<select name="tagMode">${[['all','按原样读取'],['skip','跳过指定标签'],['only','只读指定标签']].map(([value,label])=>'<option value="'+value+'"'+(value===tagMode?' selected':'')+'>'+label+'</option>').join('')}</select></label><label>标签名<input name="tagNames" value="${esc(tagFilter?.tags.join(', ')||'')}" placeholder="例如 summary, ooc" maxlength="2000" autocomplete="off"></label><small>多个标签用逗号隔开。对当前词条的手动和自动整理生效，分批整理在划分时采用此设置。武库状态与结算会保留。</small><div class="wjwk-toolbar">${btn('archive-tag-preview','预览读取内容','wjwk-secondary')}</div><div data-archive-tag-preview aria-live="polite"></div></section>`;
     const fields=manualOnly?rangeFields:`${autoFields}<details><summary>手动整理的读取范围</summary>${rangeFields}</details>`;
-    this.dialog(`${power.name} · ${manualOnly?'整理成果读取范围':'更新设置'}`,`<form>${fields}${btn('save-archive-range',manualOnly?'保存读取范围':'保存更新设置','wjwk-primary')}</form>`);
+    this.dialog(`${power.name} · ${manualOnly?'整理成果读取范围':'更新设置'}`,`<form>${fields}${tags}${btn('save-archive-range',manualOnly?'保存读取范围':'保存更新设置','wjwk-primary')}</form>`);
     this.archiveRangeVisibility(r.mode);
+  }
+  showArchiveTagPreview(samples) {
+    const panel=this.modal.querySelector('[data-archive-tag-preview]');
+    if(!panel)return;
+    panel.innerHTML=samples.length
+      ? '<p class="wjwk-muted">所选范围内最近 '+samples.length+' 条角色回复 · 预览不会调用 API</p>'+samples.map(row=>
+        '<details open><summary>第 '+row.floor+' 层 · '+row.before+' → '+row.after+' 字符</summary>'+
+        (row.after?'<pre class="wjwk-full-rule">'+esc(row.excerpt)+'</pre>'+(row.after>row.excerpt.length?'<small>仅显示前 3000 字符。</small>':''):'<p>这层没有符合设置的内容。</p>')+'</details>').join('')
+      : '<p>所选范围没有可预览的角色回复。</p>';
   }
   showArchiveTools(power) {
     this.dialog(`${power.name} · 纠错与补充`, `<div data-archive-tool-dialog><form><h3>哪里不对？说一句即可纠错</h3><textarea name="note" required minlength="6" maxlength="1500" rows="3" placeholder="例如：这两个是同一个对象，保留当前名字；或者：这个项目只是计划，还没有完成。"></textarea>${btn('archive-correct-draft','AI 拟好纠错，先看预览','wjwk-primary')}</form><details><summary>口述补充遗漏内容</summary><form><textarea name="playerNote" rows="2" maxlength="4000" placeholder="说说已经发生的变化，或准备做的计划……"></textarea>${btn('player-supplement','整理补充内容','wjwk-secondary')}</form></details><details><summary>生成阶段成长回顾</summary><p data-wjwk-help>按当前读取范围汇总已保存的成长记录。</p>${btn('archive-recap','生成阶段回顾','wjwk-secondary')}</details></div>`);
@@ -885,7 +899,7 @@ export class WorkbenchUI {
     this.dialog('漫漫长路 · 初授建档',`<form data-mmlc-initial><p>适用于「凡人初授道基」的空档案。已有修为或自定义开局请直接整理剧情。</p><div class="wjwk-mmlc-initial-list">${records.map(r=>`<p><strong>${esc(r.name)}</strong><span>${esc(Object.values(r.details).join('；'))}</span></p>`).join('')}</div><label class="wjwk-checkbox"><input type="checkbox" name="confirm" required>我确认当前采用以上初授状态</label><small>直接建立初授基础档案。</small>${btn('mmlc-initial-save','确认建立基础档案','wjwk-primary')}</form>`);
   }
   showMmlcRulebook(){
-    this.dialog('漫漫长路 · 内置完整规则书',`<section data-mmlc-rulebook><p>内置 ${esc(MMLC_RULEBOOK.snapshotDate)} 版规则书，共 ${MMLC_RULEBOOK.entries.length} 篇。</p><nav class="wjwk-brief-index" aria-label="规则书目录">${MMLC_RULEBOOK.entries.map(e=>`<button type="button" class="wjwk-link" data-action="mmlc-rule-chapter" data-id="${e.uid}">${esc(e.title)}</button>`).join('')}</nav>${MMLC_RULEBOOK.entries.map(e=>`<details data-mmlc-chapter="${e.uid}"><summary>${esc(e.title)}${e.enabled?'':' · 原文件停用'}</summary><pre class="wjwk-full-rule">${esc(e.content)}</pre></details>`).join('')}<small>启用模块后，正文会自动带入核心规则与相关章节（最多 4200 字）；拟定方案时按目标选取相关章节（最多 16000 字）。</small></section>`);
+    this.dialog('漫漫长路 · 内置完整规则书',`<section data-mmlc-rulebook><p>内置 ${esc(MMLC_RULEBOOK.snapshotDate)} 版规则书，共 ${MMLC_RULEBOOK.entries.length} 篇（${MMLC_RULEBOOK.entries.filter(e=>e.enabled).length} 篇启用）。查看原文不调用AI。</p><nav class="wjwk-brief-index" aria-label="规则书目录">${MMLC_RULEBOOK.entries.map(e=>`<button type="button" class="wjwk-link" data-action="mmlc-rule-chapter" data-id="${e.uid}">${esc(e.title)}</button>`).join('')}</nav>${MMLC_RULEBOOK.entries.map(e=>`<details data-mmlc-chapter="${e.uid}"><summary>${esc(e.title)}${e.enabled?'':' · 原文件停用'}</summary><pre class="wjwk-full-rule">${esc(e.content)}</pre></details>`).join('')}<small>启用模块后，正文会自动带入核心规则与相关章节（最多 4200 字）；拟定方案时按目标选取相关章节（最多 16000 字）。</small></section>`);
   }
   openMmlcRuleChapter(id){const row=this.modal.querySelector(`[data-mmlc-chapter="${Number(id)}"]`);if(row){row.open=true;row.scrollIntoView({block:'start'});}}
   showRule(power) {

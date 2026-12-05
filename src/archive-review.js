@@ -31,6 +31,7 @@ import {peoplePolicy,filterPeopleBatch,retainDraftPeople,protectPeopleIdentity} 
 import {taishiDraftInstruction,protectTaishiDraft} from './taishi-draft.js';
 import {ownershipContext,foreignArchiveOwner,assertArchiveOwnership} from './archive-ownership.js';
 import { readerReport } from './archive-reader.js';
+import {archiveReadAnchor} from './archive-tags.js';
 import {evidenceParts,canonicalFields,fieldDiagnostic,reviewFloorCoverage,assertSnapshotPatch,assertFactEvidence} from './archive-protocol.js';
 import { journalSnapshot, saveArchiveUndo } from './archive-journal.js';
 import {shoppingReceipt,applyShoppingReceipt} from './shopping-receipt.js';
@@ -56,13 +57,16 @@ export function archiveSources(chat, state, power, { rescan = false, automatic =
   if (rescan && power.archiveReadRange) assert(recent.length<=80, '所选范围超过80条角色正文，请缩小范围后分批重查；尚未调用API');
   const start = automatic ? bounds.from : rescan ? recent[0] ?? bounds.to : power.archiveReadRange?.mode === 'range' ? bounds.from : Math.max(power.archiveStart ?? state.managementStart ?? 0, bounds.from);
   const limit = rescan && power.archiveReadRange ? 80 : 12;
+  const readFilter = power.archiveReadRange?.tagFilter;
   for (let index = start; index < bounds.to && sources.length < limit; index++) {
     const m = chat[index]; if (!isArchiveDialogue(m)) continue;
-    const raw = m.mes ?? m.content ?? '', content = archiveReadText(raw), swipeId = m.swipe_id ?? 0;
+    const raw = m.mes ?? m.content ?? '', content = archiveReadText(raw,{readFilter}), swipeId = m.swipe_id ?? 0;
     const previous = !rescan && (power.archiveReviewed || []).find(a => a.index === index && a.swipeId === swipeId && hash(archiveEvidenceText(raw, a).slice(0, a.length)) === a.textHash);
-    // Recheck a legacy floor once if its earlier scan omitted settlement text.
-    const offset = previous && (previous.format === ARCHIVE_READ_FORMAT || content === storyText(raw)) ? previous.length : 0;
-    if (content.slice(offset).trim()) sources.push({ index, swipeId, offset, content: content.slice(offset), length: content.length, textHash: hash(content), format: ARCHIVE_READ_FORMAT });
+    const sameFilter = stable(previous?.readFilter ?? null) === stable(readFilter ?? null);
+    if(previous?.format===ARCHIVE_READ_FORMAT && !sameFilter && archiveEvidenceText(raw,previous).length===previous.length)continue;
+    // Legacy scans may have omitted settlement text; a new filter uses different source offsets.
+    const offset = previous && sameFilter && (previous.format === ARCHIVE_READ_FORMAT || content === storyText(raw)) ? previous.length : 0;
+    if (content.slice(offset).trim()) sources.push({ index, swipeId, offset, content: content.slice(offset), length: content.length, textHash: hash(content), format: ARCHIVE_READ_FORMAT, ...(readFilter?{readFilter}:{}) });
   }
   return sources;
 }
@@ -94,12 +98,12 @@ export function combinedArchivePrompt(snapshot, powers, source) {
 }
 export function archivePrompt(power, sources, chat, playerNote = '', { automatic = false, terminalOrders = [], creationItems = [], state = {}, setupReferences = false, referenceBatch = null, skipSetupPeople = false, taishiDraft = null, taishiEvolution = null } = {}) {
   const depth = automatic ? normalizeArchiveAuto(power.archiveAuto).context : 0, first = sources[0]?.index ?? 0;
-  const context = depth ? archiveContextWindow(chat,first,depth) : [];
+  const context = depth ? archiveContextWindow(chat,first,depth,power.archiveReadRange?.tagFilter) : [];
 
   const records=Object.values(power.archives||{}).filter(r=>!foreignArchiveOwner(r,power,state)&&archiveContextCurrent(r,chat)).map(r=>projectResourceStatus(power,r));
   const focus=isTaishi(power)&&!setupReferences&&!taishiDraft&&!(!taishiEvolution&&playerNote)?taishiFocus(power,records,[...sources.map(s=>s.content),...context.map(s=>s.content),playerNote].join('\n'),{worldId:taishiEvolution?.worldId,evolution:Boolean(taishiEvolution)}):null;
   const payload = { ownership:ownershipContext(state,power), task: '核对经营档案变化', rules: power.rules, fieldTypes: ARCHIVE_FIELDS, statuses: ARCHIVE_STATUS,
-    staleIdentities:Object.values(power.archives||{}).filter(r=>!archiveContextCurrent(r,chat)).map(r=>({id:r.id,name:r.name,type:r.type,recordId:r.specific?.recordId})), current: selectArchiveInput(records,[playerNote,...sources.map(s=>s.content),...context.map(s=>s.content)].join('\n'),{compact:!setupReferences&&!taishiDraft&&!taishiEvolution,...(focus?{focusIds:focus.ids}:{})}), sources: sources.map(s => ({ ...s, floor: s.index + 1 })),
+    staleIdentities:Object.values(power.archives||{}).filter(r=>!archiveContextCurrent(r,chat)).map(r=>({id:r.id,name:r.name,type:r.type,recordId:r.specific?.recordId})), current: selectArchiveInput(records,[playerNote,...sources.map(s=>s.content),...context.map(s=>s.content)].join('\n'),{compact:!setupReferences&&!taishiDraft&&!taishiEvolution,...(focus?{focusIds:focus.ids}:{})}), sources: sources.map(({readFilter,...s}) => ({ ...s, floor: s.index + 1 })),
     terminalOrders: playerNote ? [] : terminalOrders, creationItems:playerNote?[]:creationItems,recordSchemas:creationConfig(power)?.records||[], context, contextPolicy:'context仅辅助理解，合计最多6000字符、每条最多2000字符，可能为尾部节选；不能据此新增成果或将遗漏视为不存在。逐层核对以完整sources为准。', playerNote, setupReferences, explainRules: !isTaishi(power) && !isMmlc(power) && !currentPlayerGuide(power) };
   const resourceContract=resourcePolicy(power);if(resourceContract)payload.resourceLedger=resourceContract;
   const originalStatusbar=statusbarPolicy(power);if(originalStatusbar)payload.originalStatusbar=originalStatusbar;
@@ -221,7 +225,7 @@ export function normalizeArchiveChanges(data, power, sources, chat, playerNote =
       return null; // The same fact quoted from prose and settlement is one update.
     }
     seen.set(identity, { status, patch, sourceIndex, ...(specific?{specific}:{}), ...(module ? { module } : {}) });
-    return {inputIndex,...(raw.ownerPowerId?{ownerPowerId:text(raw.ownerPowerId,200)}:{}),...(specific?{specific,specificPatch:clone(raw.details||{})}:{}), ...(recovery ? { recovery: true } : {}), ...(module ? { module } : {}), type, name: before?.name || name, status, patch, id: before?.id || null, before: clone(before || null), source: manual ? { ...archiveSource(chat, '玩家确认AI整理的口述补充'), quote, ruleQuote } : { type: 'story', note: '玩家确认正文档案变化', ...(recovery?{contextReset:true}:{}), anchor: { index: source.index, swipeId: source.swipeId, length: source.length, textHash: source.textHash, ...(source.format ? { format: source.format } : {}) }, quote, ruleQuote } };
+    return {inputIndex,...(raw.ownerPowerId?{ownerPowerId:text(raw.ownerPowerId,200)}:{}),...(specific?{specific,specificPatch:clone(raw.details||{})}:{}), ...(recovery ? { recovery: true } : {}), ...(module ? { module } : {}), type, name: before?.name || name, status, patch, id: before?.id || null, before: clone(before || null), source: manual ? { ...archiveSource(chat, '玩家确认AI整理的口述补充'), quote, ruleQuote } : { type: 'story', note: '玩家确认正文档案变化', ...(recovery?{contextReset:true}:{}), anchor: archiveReadAnchor(source), quote, ruleQuote } };
   }).filter(Boolean);
 }
 export function normalizeArchiveBatch(data,power,sources,chat,playerNote='',state={}, {strictProtocol=false,chronological=false,playerJoining=false}={}){
@@ -314,7 +318,7 @@ export function applyArchiveChanges(power, changes, sources, chosen, chat, { blo
   if(isTaishi(power))for(const record of saved)resolveTaishiLinks(power,{id:record.id,specific:record.specific});
   // Unchecked proposals stay pending. Only fully accepted floors advance.
   const completed = sources.filter(s => !blockedFloors.has(s.index) && changes.every((c, i) => c.source.type !== 'story' || c.source.anchor.index !== s.index || chosen.has(i)));
-  power.archiveReviewed = [...(power.archiveReviewed || []).filter(a => !blockedFloors.has(a.index) && !completed.some(s => s.index === a.index)), ...completed.map(({ index, swipeId, length, textHash, format }) => ({ index, swipeId, length, textHash, ...(format ? { format } : {}) }))];
+  power.archiveReviewed = [...(power.archiveReviewed || []).filter(a => !blockedFloors.has(a.index) && !completed.some(s => s.index === a.index)), ...completed.map(archiveReadAnchor)];
   assert(power.archiveReviewed.length <= 100000, '核对进度过多，请导出整理');
   return saved;
 }
@@ -339,7 +343,7 @@ export const archiveReviewMethods = {
     this.pendingArchiveReview=next;this.saveReviewCheckpoint(next);this.ui.notice=null;this.ui.hideToast?.();this.ui.showArchiveReview(next,power,s.ctx.chat);this.refresh();return next;
   },
   openArchiveBatch(){const s=this.ensureStable(),p=s.state.powers[this.powerId];assert(p?.active&&!this.pendingArchiveReview,'请先处理待确认结果');this.ui.showArchiveBatch(p,s.ctx.chat.length);},
-  async createArchiveBatch(data){assert(!this.busy&&!this.committing&&!this.archiveReviewJob&&!this.pendingArchiveReview&&!this.manualBatchRun,'请先完成当前操作');const s=this.ensureStable(),id=this.powerId;const plan=createArchiveBatch(s.ctx.chat,data.values,archiveReadText);await this.store.transact(next=>{next.powers[id].archiveBatch=plan;},{captured:{chatKey:s.chatKey,stateId:s.state.id,revision:s.state.revision},facts:false});this.refresh();this.openArchiveBatch();},
+  async createArchiveBatch(data){assert(!this.busy&&!this.committing&&!this.archiveReviewJob&&!this.pendingArchiveReview&&!this.manualBatchRun,'请先完成当前操作');const s=this.ensureStable(),id=this.powerId;const plan=createArchiveBatch(s.ctx.chat,{...data.values,tagFilter:s.state.powers[id].archiveReadRange?.tagFilter},archiveReadText);await this.store.transact(next=>{next.powers[id].archiveBatch=plan;},{captured:{chatKey:s.chatKey,stateId:s.state.id,revision:s.state.revision},facts:false});this.refresh();this.openArchiveBatch();},
   async runArchiveBatch(continuous=false){
     assert(!this.busy&&!this.mainBusy&&!this.committing&&!this.archiveReviewJob&&!this.pendingArchiveReview,'请先保存或放弃当前候选');
     const capture=this.ensureStable(),id=this.powerId,run={stopped:false};assert(capture.state.powers[id]?.archiveBatch,'请先划分批次');this.manualBatchRun=run;
@@ -351,6 +355,24 @@ export const archiveReviewMethods = {
     const s=this.ensureStable(), p=s.state.powers[this.powerId]; assert(p?.active,'请先选择当前金手指');
     this.archiveRangeDraft={powerId:p.id,manualOnly,captured:{chatKey:s.chatKey,stateId:s.state.id,revision:s.state.revision}};
     this.ui.showArchiveRange(p,s.ctx.chat.length,manualOnly);
+  },
+  previewArchiveTagRead(data) {
+    const draft=this.archiveRangeDraft;
+    assert(draft,'请先打开读取范围');
+    const {ctx,chatKey,state}=this.ensureStable();
+    assert(chatKey===draft.captured.chatKey && state.id===draft.captured.stateId,'聊天已切换，请重新打开读取范围');
+    const range=normalizeArchiveRange(data.values);
+    const {from,to}=archiveRangeBounds({archiveReadRange:range},ctx.chat.length);
+    const samples=[];
+    for(let index=to-1;index>=from && samples.length<3;index--){
+      const m=ctx.chat[index];
+      if(!isArchiveDialogue(m))continue;
+      const raw=m.mes??m.content??'';
+      const before=archiveReadText(raw);
+      const after=archiveReadText(raw,{readFilter:range.tagFilter});
+      samples.unshift({floor:index+1,before:before.length,after:after.length,excerpt:after.slice(0,3000)});
+    }
+    this.ui.showArchiveTagPreview(samples);
   },
   async saveArchiveRange(data) {
     assert(!this.busy&&!this.mainBusy&&!this.committing,'请等待当前操作完成');
@@ -408,7 +430,7 @@ export const archiveReviewMethods = {
     if (options.supplement) assert(playerNote.length >= 6, '请用一句话说明已有情况或计划（至少6字）');
     this.runtimeLog?.step(this.logTask,'读取范围',{automatic:Boolean(options.automatic),rescan:Boolean(options.rescan||options.initial),range:power.archiveReadRange||{mode:'recent',recent:24},totalFloors:snapshot.ctx.chat.length,sources:sources.map(s=>({floor:s.index+1,swipe:s.swipeId+1,offset:s.offset,...readerReport(snapshot.ctx.chat[s.index]?.mes??snapshot.ctx.chat[s.index]?.content??'',s.content)}))});
     if (!sources.length && !playerNote) {
-      const message=options.rescan || options.initial ? '未执行：当前聊天没有可核对的角色正文，未调用AI。' : '未执行：本轮没有未核对的新增正文；手动整理可重查近期内容，未调用AI。';
+      const message=power.archiveReadRange?.tagFilter ? '没有可整理的新正文。可在读取范围中预览标签设置，未调用 AI。' : options.rescan || options.initial ? '未执行：当前聊天没有可核对的角色正文，未调用AI。' : '未执行：本轮没有未核对的新增正文；手动整理可重查近期内容，未调用AI。';
       this.notice(message);return {skipped:true,message};
     }
     const terminalOrders=terminalReviewOrders(snapshot.state,power,snapshot.ctx.chat),creationItems=creationReviewItems(snapshot.state,power,snapshot.ctx.chat);

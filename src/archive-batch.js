@@ -17,7 +17,7 @@ export function createArchiveBatch(chat,values,read){
  const bounds=archiveRangeBounds({archiveReadRange:range},chat.length),parts=[];let part=[],size=0;
  const flush=()=>{if(part.length){parts.push(part);part=[];size=0;}};
  for(let index=bounds.from;index<bounds.to;index++){
-  const m=chat[index];if(!dialogue(m))continue;const content=read(m.mes??m.content??'');if(!content.trim())continue;
+  const m=chat[index];if(!dialogue(m))continue;const content=read(m.mes??m.content??'',{readFilter:range.tagFilter});if(!content.trim())continue;
   for(let offset=0;offset<content.length;){
    if(part.length>=floors||size+Math.min(characters,content.length-offset)>characters)flush();
    let end=Math.min(content.length,offset+characters);if(end<content.length){const breaks=['\n','。','；'].map(c=>content.lastIndexOf(c,end-1)).filter(i=>i>offset+characters*.6);if(breaks.length)end=Math.max(...breaks)+1;else if(/[\uD800-\uDBFF]/.test(content[end-1]))end--;}
@@ -36,8 +36,8 @@ export function createArchiveBatch(chat,values,read){
 }
 export function archiveBatchSources(plan,chat,read){
  validateArchiveBatch(plan);assert(plan.cursor<plan.parts.length,'所有批次已完成');
- const checked=new Map();for(const part of plan.parts.slice(0,plan.cursor+1))for(const s of part){const m=chat[s.index];let content=checked.get(s.index);if(content===undefined){content=read(m?.mes??m?.content??'');checked.set(s.index,content);}assert(dialogue(m)&&(m.swipe_id??0)===s.swipeId&&hash(content.slice(0,s.length))===s.textHash,'已处理或当前批次的正文已变化，请重新划分；原档案和日志保留');}
- return plan.parts[plan.cursor].map(s=>{const m=chat[s.index],content=read(m?.mes??m?.content??'');assert(dialogue(m)&&(m.swipe_id??0)===s.swipeId&&hash(content.slice(0,s.length))===s.textHash,'本批正文已改写或切换回复，请重新划分读取范围；旧档案和日志保留');return {...s,content:content.slice(s.offset,s.length),format:ARCHIVE_READ_FORMAT};});
+ const checked=new Map();for(const part of plan.parts.slice(0,plan.cursor+1))for(const s of part){const m=chat[s.index];let content=checked.get(s.index);if(content===undefined){content=read(m?.mes??m?.content??'',{readFilter:plan.range.tagFilter});checked.set(s.index,content);}assert(dialogue(m)&&(m.swipe_id??0)===s.swipeId&&hash(content.slice(0,s.length))===s.textHash,'已处理或当前批次的正文已变化，请重新划分；原档案和日志保留');}
+ return plan.parts[plan.cursor].map(s=>({...s,content:checked.get(s.index).slice(s.offset,s.length),format:ARCHIVE_READ_FORMAT,...(plan.range.tagFilter?{readFilter:plan.range.tagFilter}:{})}));
 }
 export function advanceArchiveBatch(power,token,sources){
  const p=power.archiveBatch;validateArchiveBatch(p);assert(p?.id===token.id&&p.cursor===token.cursor,'分批断点已变化');
