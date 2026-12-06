@@ -5501,6 +5501,82 @@
           "ruleQuote": "名声传颂度：[当前传奇事迹在世间的流传层级与持续滋养状态]"
         }
       ]
+    },
+    {
+      "role": "primary",
+      "parent": null,
+      "family": "relationship",
+      "workflows": [],
+      "variantGroup": null,
+      "note": "保存对后续剧情有影响的已确认事实。",
+      "entryId": "203",
+      "name": "最高待遇",
+      "templates": [
+        {
+          "label": "常驻尊享礼遇",
+          "category": "record",
+          "ruleQuote": "常驻尊享礼遇：[于重要平台、势力、秘境或世界层面确立的长期顶配待遇与纯虚衔；无则记“暂无”]"
+        },
+        {
+          "label": "手动收敛项",
+          "category": "record",
+          "ruleQuote": "手动收敛项：[当前被{{user}}主动关闭或隐藏待遇的对象或全局状态；默认全开则省略]"
+        }
+      ]
+    },
+    {
+      "role": "primary",
+      "parent": null,
+      "family": "domain",
+      "workflows": [],
+      "variantGroup": null,
+      "note": "保存对后续剧情有影响的已确认事实。",
+      "entryId": "204",
+      "name": "诸天典狱长",
+      "templates": [
+        {
+          "label": "神狱规模与设施",
+          "category": "record",
+          "ruleQuote": "神狱规模与设施：[当前重犯容量上限｜已解锁监区与特殊设施]"
+        },
+        {
+          "label": "在押重犯名录",
+          "category": "record",
+          "ruleQuote": "在押重犯名录：[囚犯名号｜原属位格｜当前监区与心防规训状态；无则记“空”]"
+        },
+        {
+          "label": "戴罪使徒名录",
+          "category": "record",
+          "ruleQuote": "戴罪使徒名录：[已烙印收编、可随时召唤出战或侍奉的人员；无则记“暂无”]"
+        }
+      ]
+    },
+    {
+      "role": "primary",
+      "parent": null,
+      "family": "inventory",
+      "workflows": [],
+      "variantGroup": null,
+      "note": "保存对后续剧情有影响的已确认事实。",
+      "entryId": "205",
+      "name": "词条拓印",
+      "templates": [
+        {
+          "label": "已装配词条（X/10）",
+          "category": "record",
+          "ruleQuote": "已装配词条（X/10）：[编号.[词条名(品阶)-极简效用]；仅首装或换装时附一句简述，余下空槽合并记为“空闲×N”]"
+        },
+        {
+          "label": "随身词条库",
+          "category": "record",
+          "ruleQuote": "随身词条库：[按品阶简列库存词条名称（含待三合一的负面或奇葩原料签）；空则记“空”]"
+        },
+        {
+          "label": "重点目标拓印计数",
+          "category": "record",
+          "ruleQuote": "重点目标拓印计数：[仅记录已拓印过、且未来仍可能继续接触的具名角色已取数量（如 某人：3/5）；一次性路人省略]"
+        }
+      ]
     }
   ]
 }

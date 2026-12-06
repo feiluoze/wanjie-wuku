@@ -3059,6 +3059,22 @@ const ORIGINAL_TABLE_DEFINITIONS=[
    ['legacy','持久反哺','实证留下的底蕴、反哺特质或传颂变化。']
   ])],
   tables:[table('legendary_chapters','entity','已铸成且永久沉淀的章回。','同一章回传播或反哺变化更新原行；曲终消退的演出效果不留新档。')]},
+ {name:'诸天典狱长',hash:'05818a4d197f33a9',adapter:'wuku.statusbar_05818a4d197f33a9',
+  records:[record('prison_roster','神狱名录','逐人记录实际收押的重犯及其后续身份。',[
+   ['origin','原属与位格','入狱前明确的归属与位格。'],
+   ['ward','监区或去向','已确认的所在监区、离狱去向或召唤位置。'],
+   ['change','当前身份与进展','在押、已收编等实际状态，及有后续影响的心防或职责变化。']
+  ])],
+  tables:[table('prison_roster','entity','确已收押或收编且后续仍要追踪的具名对象。','转监、收编、召唤及回归均更新同一人。普通互动和罪业点收支不另建对象。')]},
+ {name:'词条拓印',hash:'78f8f9952786fa91',adapter:'wuku.statusbar_78f8f9952786fa91',
+  records:[record('imprinted_affixes','已拓印与合成词条','记录实际持有的词条、用途和装配去向。',[
+   ['affix_name','词条原名','使用取得或合成后正文给出的原名。'],
+   ['grade','品阶','按正文确认的白、绿、蓝、紫、金记录。'],
+   ['effect','实际效果','已取得词条的用途及使用条件。'],
+   ['stock','实有份数与槽位','只记确认的份数和装配或入库状态。'],
+   ['origin','来源或合成结果','记录实际拓印来源或已完成三合的产物，原料消耗归原词条。']
+  ])],
+  tables:[table('imprinted_affixes','entity','实际取得且值得长期留存的词条。','同名同阶沿用原记录，装卸只更新状态；观签未选不算入库，已消耗最后一枚可结束原记录。',{identityFields:['affix_name','grade'],distinctIdentity:true})]},
 ];
 const revisedTableBoundaries = {
  '诸天盲盒':'下一触发或本轮结束写进当前概况。子表只保留实际形成的唯一纪念物和持续纠缠，不能将临时模板装备计入所有物。',
