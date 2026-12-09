@@ -1,3 +1,4 @@
+import {validateCustomTables} from './custom-tables.js';
 import { GENERATION_DEFAULTS, upgradeTimeoutDefaults } from './preferences.js';
 import {emptyPromptLibrary,validatePromptLibrary} from './prompt-presets.js';
 import { CONNECTION_FIELDS, themeId, connectionValues } from './preferences.js';
@@ -62,6 +63,7 @@ export function getSettings(ctx = getContext()) {
   if (!Array.isArray(result.catalog)) result.catalog = [];
   delete result.adapterLibrary; // Managed separately so cached connection forms cannot overwrite it.
   delete result.connectionProfiles;
+  delete result.customTableLibrary;
   result.theme = themeId(result.theme);
   delete result.apiKey; // Keep credentials out of ordinary settings consumers and chat exports.
   return result;
@@ -81,6 +83,8 @@ export async function saveSettings(value, ctx = getContext(), apiKey = getApiKey
   if(latest.taskFallbacks!==undefined)clean.taskFallbacks=clone(latest.taskFallbacks);
   if(latest.promptPresetLibrary!==undefined)clean.promptPresetLibrary=clone(latest.promptPresetLibrary);
   else delete clean.promptPresetLibrary;
+  if(latest.customTableLibrary!==undefined)clean.customTableLibrary=clone(latest.customTableLibrary);
+  else delete clean.customTableLibrary;
   clean.theme=themeId(clean.theme);
   clean.apiKey=String(apiKey||'').trim();persistAccountSettings(clean,ctx);
 }
@@ -422,4 +426,20 @@ export function appendComposerIntent(intent, doc = globalThis.document) {
   assert(value && before.length + value.length + 2 <= 32000, '输入草稿过长，请先整理正文输入框');
   if (before.trim() !== value && !before.endsWith('\n\n' + value)) input.value = before ? before + '\n\n' + value : value;
   input.dispatchEvent(new Event('input', { bubbles: true })); input.focus?.();
+}
+
+export function getCustomTableLibrary(ctx = getContext()) {
+  return clone(savedSettings(ctx).customTableLibrary || []);
+}
+export function saveCustomTableTemplate(table, ctx = getContext()) {
+  validateCustomTables([table]);
+  const clean = clone(savedSettings(ctx));
+  const library = clean.customTableLibrary || [];
+  const existing = library.findIndex(item => item.id === table.id);
+  assert(existing >= 0 || library.length < 64, '表格库最多保存 64 个模板');
+  if (existing >= 0) library[existing] = clone(table);
+  else library.unshift(clone(table));
+  clean.customTableLibrary = library;
+  persistAccountSettings(clean, ctx);
+  return clone(library);
 }

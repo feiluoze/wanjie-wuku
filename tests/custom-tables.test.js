@@ -51,3 +51,34 @@ test('custom table supports offline rows, AI updates, manual lock and stable ren
   assert.match(html,/五箱/);
 });
 
+
+test('library inserts an independent empty table into another chat and survives a settings save',async()=>{
+  const first=fixture();
+  first.ctx.saveSettingsDebounced=()=>{};
+  first.app.ui.showCustomTableSettings=()=>{};
+  first.app.ui.showCustomTableRow=()=>{};
+  first.app.openCustomTable();
+  await first.app.saveCustomTable({values:{label:'商队货物',mode:'ai',description:'已装车',newColumns:'份数 | 写明单位'}});
+  const [original]=first.store.read().powers[first.power.id].customTables;
+  first.app.openArchive(null,original.id);
+  await first.app.saveArchive({values:{type:'record',name:'货物记录',status:'active',['specific:'+original.fields[0].id]:'两袋'}});
+  first.app.saveCustomTableToLibrary(original.id);
+  const {saveSettings,getSettings}=await import('../src/host.js');
+  await saveSettings({...getSettings(first.ctx),theme:'dark'},first.ctx);
+  const second=fixture();
+  second.ctx.chatId='another-chat';
+  second.ctx.extensionSettings=first.ctx.extensionSettings;
+  let library;
+  second.app.ui.showCustomTableLibrary=(_power,templates)=>{library=templates;};
+  second.app.openCustomTableLibrary();
+  assert.deepEqual(library,[original]);
+  assert(!JSON.stringify(library).includes('两袋'));
+  await second.app.insertCustomTableTemplate({id:original.id,values:{label:'第二支商队'}});
+  const target=second.store.read().powers[second.power.id];
+  const [copy]=target.customTables;
+  assert.notEqual(copy.id,original.id);
+  assert.equal(copy.label,'第二支商队');
+  assert.equal(copy.mode,'ai');
+  assert.deepEqual(copy.fields,original.fields);
+  assert.equal(Object.keys(target.archives).length,0);
+});

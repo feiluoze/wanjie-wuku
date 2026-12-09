@@ -965,6 +965,9 @@ export class WukuApp {
       case 'open-memory': return this.openMemory(data.id);
       case 'preview-memory': return this.editMemory(data);
       case 'save-memory': return this.editMemory(data, true);
+      case 'custom-table-library': return this.openCustomTableLibrary();
+      case 'custom-table-template-save': return this.saveCustomTableToLibrary(data.id);
+      case 'custom-table-template-insert': return this.insertCustomTableTemplate(data);
       case 'custom-table-open': return this.openCustomTable(data.id);
       case 'custom-table-save': return this.saveCustomTable(data);
       case 'open-archive': return this.openArchive(data.id,data.tableId);

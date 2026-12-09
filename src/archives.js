@@ -1,4 +1,4 @@
-import {CUSTOM_TABLE_ADAPTER,customTable,saveCustomTable} from './custom-tables.js';
+import {CUSTOM_TABLE_ADAPTER,customTable,saveCustomTable,validateCustomTables} from './custom-tables.js';
 import {supportsRecordFrameworks} from './record-frameworks.js';
 import {bindMmlcLinks} from './mmlc-links.js';
 import {taishiWorldKey,separateTaishiWorlds} from './taishi-fill.js';
@@ -14,7 +14,7 @@ import { journalSnapshot, saveArchiveUndo } from './archive-journal.js';
 import { validateSpecific } from './state-validation.js';
 import { specificDiff } from './specific-values.js';
 import { assert, clone, key, text, uid, hash, stable, storyText, archiveText, archiveReadText, ARCHIVE_READ_FORMAT, ARCHIVE_TEXT_FORMAT } from './core.js';
-import { getContext } from './host.js';
+import { getContext, getCustomTableLibrary, saveCustomTableTemplate } from './host.js';
 import { isMmlc, mmlcModule, MMLC_MODULES } from './mmlc.js';
 import { managementProfile } from './management-profiles.js';
 
@@ -153,6 +153,39 @@ export function saveArchive(power, input, source) {
   return power.archives[id];
 }
 export const archiveMethods = {
+  openCustomTableLibrary() {
+    const snapshot=this.ensureStable(),power=snapshot.state.powers[this.powerId];
+    assert(power?.active&&supportsRecordFrameworks(power),'请先接入普通金手指');
+    this.customTableLibraryCapture={powerId:power.id,chatKey:snapshot.chatKey,stateId:snapshot.state.id,revision:snapshot.state.revision};
+    this.ui.showCustomTableLibrary(power,getCustomTableLibrary(snapshot.ctx));
+  },
+  saveCustomTableToLibrary(id) {
+    const snapshot=this.ensureStable(),power=snapshot.state.powers[this.powerId],table=customTable(power,id);
+    assert(table,'表格已变化，请重新打开');
+    saveCustomTableTemplate(table,snapshot.ctx);
+    this.notice('模板已存入表格库，可以在其他聊天插入。');
+  },
+  async insertCustomTableTemplate({id,values}) {
+    const capture=this.customTableLibraryCapture;
+    assert(capture?.powerId===this.powerId,'请重新打开自建表格库');
+    assert(!this.busy&&!this.mainBusy&&!this.committing&&!this.pendingArchiveReview&&!this.archiveReviewJob&&!this.manualBatchRun,'请先处理当前整理任务与候选');
+    const snapshot=this.ensureStable();
+    const template=getCustomTableLibrary(snapshot.ctx).find(table=>table.id===id);
+    assert(template,'模板已变化，请重新打开表格库');
+    this.committing=true;
+    try{
+      await this.store.transact(next=>{
+        const power=next.powers[capture.powerId];
+        assert(power?.active&&supportsRecordFrameworks(power),'词条已变化，请重新打开表格库');
+        const copy={...template,id:uid('custom'),label:text(values?.label||template.label,60)};
+        const tables=[...(power.customTables||[]),copy];
+        validateCustomTables(tables);
+        power.customTables=tables;
+      },{captured:capture});
+      this.customTableLibraryCapture=null;
+      this.ui.closeDialog();this.notice('已插入一张空表。');
+    }finally{this.committing=false;this.refresh();}
+  },
   openCustomTable(id) {
     const snapshot=this.ensureStable(), power=snapshot.state.powers[this.powerId];
     assert(power?.active&&supportsRecordFrameworks(power),'请先选择已启用的普通武库词条');

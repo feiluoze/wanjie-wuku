@@ -64,7 +64,7 @@ export const workbenchAppearance = power => isMmlc(power) ? 'journey' : isTaishi
 const appearanceLabels = { arsenal:'能力藏馆', journey:'修行道场', taishi:'诸界观测台' };
 const moduleMarks = {land:'山',sect:'宗',arts:'经',body:'修',items:'器',spirits:'灵',fleet:'舟',projects:'研'};
 
-export const requiresFormValidation = action => ['archive-merge-compare','archive-merge-preview','frameworks-save','custom-table-save','taishi-structure-save','taishi-civilization-save','taishi-schedule-test','taishi-schedule-save','taishi-relation-save','archive-batch-create', 'taishi-world-action-draft', 'taishi-setting-preview', 'taishi-clock-preview', 'taishi-descent-draft', 'taishi-evolve', 'taishi-draft-submit', 'taishi-people-save', 'archive-correct-draft', 'creation-draft', 'creation-refine', 'terminal-draft', 'terminal-confirm', 'archive-tag-preview', 'save-archive-range', 'register', 'save-injection-rule', 'save-baseline', 'save-balances', 'save-settings', 'save-api-profile', 'role-save', 'save-management', 'save-workflow', 'save-archive', 'save-manual-story', 'save-memory', 'preview-memory'].includes(action);
+export const requiresFormValidation = action => ['archive-merge-compare','archive-merge-preview','frameworks-save','custom-table-save','custom-table-template-insert','taishi-structure-save','taishi-civilization-save','taishi-schedule-test','taishi-schedule-save','taishi-relation-save','archive-batch-create', 'taishi-world-action-draft', 'taishi-setting-preview', 'taishi-clock-preview', 'taishi-descent-draft', 'taishi-evolve', 'taishi-draft-submit', 'taishi-people-save', 'archive-correct-draft', 'creation-draft', 'creation-refine', 'terminal-draft', 'terminal-confirm', 'archive-tag-preview', 'save-archive-range', 'register', 'save-injection-rule', 'save-baseline', 'save-balances', 'save-settings', 'save-api-profile', 'role-save', 'save-management', 'save-workflow', 'save-archive', 'save-manual-story', 'save-memory', 'preview-memory'].includes(action);
 
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const archiveStatus = r => r.status === 'active' ? ({ member: '在册', skill: '已掌握', bond: '有效' })[r.type] || ARCHIVE_STATUS.active : ARCHIVE_STATUS[r.status];
@@ -674,11 +674,25 @@ export class WorkbenchUI {
         (table.description?'<p>'+esc(table.description)+'</p>':'')+this.customTableGrid(table,records.rows.slice(0,3),blocked)+
         '<div class="wjwk-toolbar">'+btn('open-archive','添加一行','wjwk-secondary',blocked,'data-table-id="'+esc(table.id)+'"')+
         btn('archive-library','打开表格','wjwk-link',false,'data-category="'+esc(key)+'"')+
-        btn('custom-table-open','表格设置','wjwk-link',blocked,'data-id="'+esc(table.id)+'"')+'</div></article>';
+        btn('custom-table-open','表格设置','wjwk-link',blocked,'data-id="'+esc(table.id)+'"')+
+        btn('custom-table-template-save','存入表格库','wjwk-link',blocked,'data-id="'+esc(table.id)+'"')+'</div></article>';
     }).join('');
     return '<section class="wjwk-long-term" aria-label="自定义表格"><header><h2>自定义表格</h2>'+
       btn('custom-table-open','新建表格','wjwk-secondary',blocked||tables.length>=CUSTOM_TABLE_LIMIT)+
+      btn('custom-table-library','表格库','wjwk-link',blocked)+
       '</header><div class="wjwk-long-term-grid">'+articles+'</div></section>';
+  }
+  showCustomTableLibrary(power,templates) {
+    const occupied=new Set((power.customTables||[]).map(table=>table.label));
+    const rows=templates.map(table=>{
+      const mode=table.mode==='ai'?'AI 整理与手填':'仅手填';
+      const name=occupied.has(table.label)?'':table.label;
+      return '<details><summary>'+esc(table.label)+' · '+mode+'</summary><p>'+esc(table.fields.map(field=>field.label).join('、'))+'</p>'+
+        '<form><label>插入后的表名<input name="label" value="'+esc(name)+'" maxlength="60" required placeholder="请输入不同的表名"></label>'+
+        btn('custom-table-template-insert','插入到当前词条','wjwk-primary',occupied.size>=CUSTOM_TABLE_LIMIT,'data-id="'+esc(table.id)+'"')+'</form></details>';
+    });
+    this.dialog('自建表格库','<p class="wjwk-muted">同一个酒馆账号的聊天都能用。插入时带入列和填写方式，创建空表。</p>'+
+      (rows.join('')||empty('表格库是空的。先在一张自定义表上点「存入表格库」。')));
   }
   showCustomTableSettings(power,table) {
     const columns=(table?.fields||[]).map(field=>'<fieldset class="wjwk-form-grid"><label>列名<input name="label:'+esc(field.id)+'" maxlength="60" value="'+esc(field.label)+'" required></label>'+
