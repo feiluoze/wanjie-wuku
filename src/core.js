@@ -8,6 +8,7 @@ import {validateTaishiTime} from './state-validation.js';
 import {recoverArchiveSummary} from './archive-summary.js';
 import {parseFinalJSON} from './json-final.js';
 import { ARCHIVE_READ_FORMAT, withoutThoughts, statusSnapshots } from './archive-reader.js';
+import {validateCustomTables} from './custom-tables.js';
 import {filterArchiveTags,validArchiveReadFilter} from './archive-tags.js';
 export { ARCHIVE_READ_FORMAT } from './archive-reader.js';
 import {validateWorldStructure} from './taishi-structure.js';
@@ -28,7 +29,7 @@ import { isTaishi } from './taishi.js';
 import {validatePeopleControls} from './taishi-people.js';
 import { stripVariableReceipts } from './receipt.js';
 export { stripVariableReceipts } from './receipt.js';
-export const VERSION = '1.8.0';
+export const VERSION = '1.8.1';
 export const MODULE_ID = 'wanjie_wuku_general';
 export const ASYNC_MARKER = 'WJWK_ASYNC_REQUEST_V1';
 export const STATE_MARKER = 'WJWK_COMMITTED_STATE_V1';
@@ -514,6 +515,7 @@ export function validateState(data) {
       for (const a of abilities) assert(text(a.name, 80).trim() && text(a.description, 400).trim() && text(a.ruleQuote, 1200).length >= 6 && (p.playerGuide.ruleVersion !== p.ruleVersion || p.rules.includes(a.ruleQuote)), '玩法说明依据无效');
     }
     validateArchiveUndo(p.archiveUndo);
+    validateCustomTables(p.customTables);
     p.archives ||= {};
     const branches=p.storyBranches??[];
     assert(Array.isArray(branches)&&new Set(branches.map(row=>row?.id)).size===branches.length,'旧分支记录无效');

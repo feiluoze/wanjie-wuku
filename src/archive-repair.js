@@ -6,7 +6,7 @@ import {normalizeStatusbarOperation} from './builtin-statusbar.js';
 import {archiveFieldRepairSchema} from './archive-contract.js';
 import {assert,clone,stable,ASYNC_MARKER} from './core.js';
 import {ARCHIVE_FIELDS} from './archives.js';
-import {creationConfig} from './creation-config.js';
+import {archiveReviewConfig} from './creation-config.js';
 import {normalizeArchiveEnvelope,resolveArchiveCategory} from './archive-field-input.js';
 // Only repair a missing reference; valid identities and foreign ownership stay protected.
 export function repairArchiveIdentity(raw,power,state={}){
@@ -33,9 +33,9 @@ export function repairableArchiveIssues(pending){
  const seen=new Set();return (pending.issues||[]).filter(i=>(i.kind==='成果'||i.diagnostic?.stage==='reference_validation')&&Number.isSafeInteger(i.index)&&pending.data?.changes?.[i.index]&&!seen.has(i.index)&&seen.add(i.index)).slice(0,32);
 }
 export function archiveRepairPrompt(pending,power,referencePacket){
- const failed=repairableArchiveIssues(pending).map(i=>{const raw=normalizeArchiveEnvelope(pending.data.changes[i.index],creationConfig(power));let candidate=raw,identityResolution='保留原身份';try{candidate=repairArchiveIdentity(raw,power);identityResolution=candidate.archiveId===raw.archiveId?'保留原身份':candidate.archiveId?'程序将绑定唯一同名档案':'程序将移除不存在的ID，按新候选重新核对正文依据';}catch(e){identityResolution=e.message;}return {index:i.index,error:i.reason,conflicts:i.conflicts||[],candidate,identityResolution};});
+ const failed=repairableArchiveIssues(pending).map(i=>{const raw=normalizeArchiveEnvelope(pending.data.changes[i.index],archiveReviewConfig(power));let candidate=raw,identityResolution='保留原身份';try{candidate=repairArchiveIdentity(raw,power);identityResolution=candidate.archiveId===raw.archiveId?'保留原身份':candidate.archiveId?'程序将绑定唯一同名档案':'程序将移除不存在的ID，按新候选重新核对正文依据';}catch(e){identityResolution=e.message;}return {index:i.index,error:i.reason,conflicts:i.conflicts||[],candidate,identityResolution};});
  assert(failed.length,'没有可由AI修复的失败候选');
- const config=creationConfig(power);
+ const config=archiveReviewConfig(power);
  for(const item of failed){
   const before=power.archives?.[item.candidate.archiveId]||Object.values(power.archives||{}).find(r=>r.name===item.candidate.name);
   item.candidate=normalizeStatusbarOperation(power,resolveArchiveCategory(item.candidate,config,before));
@@ -44,7 +44,7 @@ export function archiveRepairPrompt(pending,power,referencePacket){
   item.repairContract={fields:Object.keys(ARCHIVE_FIELDS[item.candidate.type]||{}),...(definition?{recordId:definition.id,details:definition.fields.filter(f=>!['source_profile','time_state'].includes(f.id)).map(f=>f.id)}:{})};
  }
  const failedText=JSON.stringify(failed);
- const payload={task:'仅修复失败候选',setupReferences:Boolean(pending.setupReferences),presetId:ARCHIVE_REPAIR_PRESET.id,failed,fieldTypes:ARCHIVE_FIELDS,declaredSchemas:creationConfig(power)?.records||[],worldStructure:power.taishiWorldStructure||null,
+ const payload={task:'仅修复失败候选',setupReferences:Boolean(pending.setupReferences),presetId:ARCHIVE_REPAIR_PRESET.id,failed,fieldTypes:ARCHIVE_FIELDS,declaredSchemas:archiveReviewConfig(power)?.records||[],worldStructure:power.taishiWorldStructure||null,
  existingIdentities:Object.values(power.archives||{}).filter(r=>failedText.includes(r.id)||r.name?.length>=2&&failedText.includes(r.name)).map(r=>({archiveId:r.id,name:r.name,type:r.type,recordId:r.specific?.recordId})),
  sources:pending.sources.filter(s=>failed.some(i=>i.candidate.sourceIndex===s.index)),playerNote:pending.playerNote||'',referencePacket:referencePacket?.payload||{books:[]}};
  const related=Object.values(power.archives||{}).filter(r=>failed.some(i=>i.candidate.archiveId===r.id));
@@ -64,11 +64,11 @@ export function applyArchiveRepairResponse(pending,data,power,state={}){
   assert(!Object.keys(row.details).some(k=>['source_profile','time_state'].includes(k)),'AI不能填写程序专用字段');
   const emptyRefs=row.settingRefs===undefined||row.settingRefs===null||Array.isArray(row.settingRefs)&&row.settingRefs.length===0;
   assert(pending.setupReferences||emptyRefs,'普通整理不能更换世界书来源');
-  const original=normalizeArchiveEnvelope(next.changes[row.index],power?creationConfig(power):null);
+  const original=normalizeArchiveEnvelope(next.changes[row.index],power?archiveReviewConfig(power):null);
   for(const section of ['fields','details']){const owner=original[section]?.ownerPowerId;assert(owner===undefined||owner===null||owner===power?.id&&(!original.ownerPowerId||owner===original.ownerPowerId),'字段中的金手指归属冲突，不能由AI删除');}
   const resolved=power?repairArchiveIdentity(original,power,state):original;
   if(row.recordId!==undefined){
-   assert(typeof row.recordId==='string'&&(row.recordId===''||creationConfig(power)?.records.some(r=>r.id===row.recordId)),'修复使用了未声明的专用分类');
+   assert(typeof row.recordId==='string'&&(row.recordId===''||archiveReviewConfig(power)?.records.some(r=>r.id===row.recordId)),'修复使用了未声明的专用分类');
    const before=power?.archives?.[resolved.archiveId];
    assert(!before?.specific||before.specific.recordId===row.recordId,'已有专用档案不能改换分类');
    resolved.recordId=row.recordId||undefined;
@@ -76,7 +76,7 @@ export function applyArchiveRepairResponse(pending,data,power,state={}){
   next.changes[row.index]={...resolved,fields:clone(row.fields),details:clone(row.details),...(pending.setupReferences&&row.settingRefs!==undefined?{settingRefs:clone(row.settingRefs)}:{})};
   // A genuinely changed/omitted repair no longer refers to the old held value.
   // Unchanged values keep their original hold; no-op repair cannot erase a conflict.
-  const definition=power?creationConfig(power)?.records.find(r=>r.id===original.recordId):null;
+  const definition=power?archiveReviewConfig(power)?.records.find(r=>r.id===original.recordId):null;
   for(const key of ['uncertainFields','staleFields'])if(Array.isArray(original[key])){
    const value=(item,h)=>{const label=h.section==='fields'?ARCHIVE_FIELDS[original.type]?.[h.field]:definition?.fields.find(f=>f.id===h.field)?.label;return item[h.section]?.[h.field]??(label?item[h.section]?.[label]:undefined);};
    const held=original[key].filter(h=>stable(value(original,h))===stable(value(row,h)));

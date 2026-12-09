@@ -1,0 +1,53 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {fixture} from './mvu-fixture.js';
+import {applyArchiveChanges,archivePrompt,archiveSources,normalizeArchiveBatch} from '../src/archive-review.js';
+import {archiveLibraryPage} from '../src/archive-library.js';
+import {correctionPrompt,normalizeCorrection} from '../src/archive-tools.js';
+import {CUSTOM_TABLE_ADAPTER} from '../src/custom-tables.js';
+import {WorkbenchUI} from '../src/ui.js';
+
+test('custom table supports offline rows, AI updates, manual lock and stable renamed columns',async()=>{
+  const {app,power,store,ctx}=fixture();
+  app.settings.mode='off';
+  app.ui.showCustomTableSettings=()=>{};
+  app.ui.showCustomTableRow=()=>{};
+  app.openCustomTable();
+  await app.saveCustomTable({values:{label:'商队货物',mode:'manual',description:'记录装车的货物',newColumns:'份数 | 写实际单位\n目的地'}});
+  let p=store.read().powers[power.id];
+  const [table]=p.customTables;
+  const [count,destination]=table.fields.map(f=>f.id);
+  app.openArchive(null,table.id);
+  await app.saveArchive({values:{type:'record',name:'药材',status:'active',['specific:'+count]:'三箱'}});
+  const category=CUSTOM_TABLE_ADAPTER+'/'+table.id;
+  p=store.read().powers[power.id];
+  const [row]=archiveLibraryPage(p,{category}).rows;
+  assert.equal(row.specific.fields[count],'三箱');
+  const payload=JSON.parse(archivePrompt(p,[],[]).user);
+  assert(!payload.recordSchemas.some(r=>r.id===table.id));
+  assert(!payload.current.some(r=>r.archiveId===row.id));
+  assert(!JSON.parse(correctionPrompt(p,[],'调整档案').user).current.some(r=>r.id===row.id));
+  assert.throws(()=>normalizeCorrection({updates:[{id:row.id,name:'变更'}],merges:[]},p,[]),/仅供手填/);
+  const change={archiveId:row.id,type:'record',name:row.name,status:'active',sourceIndex:-1,fields:{description:'五箱'},details:{[count]:'五箱'}};
+  assert.match(normalizeArchiveBatch({changes:[change]},p,[],[],'玩家核对药材').issues[0].reason,/仅供手填/);
+  assert.match(normalizeArchiveBatch({changes:[{...change,recordId:table.id}]},p,[],[],'玩家核对药材').issues[0].reason,/仅供手填/);
+
+  app.openCustomTable(table.id);
+  await app.saveCustomTable({values:{label:'商队货物',mode:'ai',description:table.description,['label:'+count]:'实有数量',['label:'+destination]:'目的地',newColumns:'负责人'}});
+  const state=store.read();p=state.powers[power.id];
+  assert.equal(p.archives[row.id].specific.labels[count],'实有数量');
+  assert.equal(p.archives[row.id].specific.fields[count],'三箱');
+  const chat=[{is_user:false,mes:'商队的药材现存五箱。'}];
+  const sources=archiveSources(chat,state,p,{rescan:true});
+  const prompt=JSON.parse(archivePrompt(p,sources,chat).user);
+  assert(prompt.recordSchemas.some(r=>r.id===table.id&&r.fields.length===3));
+  const next=normalizeArchiveBatch({changes:[{...change,recordId:table.id,sourceIndex:0,quote:'商队的药材现存五箱。'}]},p,sources,chat);
+  assert.deepEqual(next.issues,[]);
+  const [saved]=applyArchiveChanges(p,next.changes,sources,new Map([[0,row.id]]),chat);
+  assert.equal(saved.id,row.id);
+  assert.equal(saved.specific.fields[count],'五箱');
+  const html=WorkbenchUI.prototype.customTableGrid(p.customTables[0],[saved]);
+  assert.match(html,/实有数量/);
+  assert.match(html,/五箱/);
+});
+

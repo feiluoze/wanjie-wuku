@@ -1,3 +1,4 @@
+import {CUSTOM_TABLE_ADAPTER} from './custom-tables.js';
 // Exact current-rule declarations. These extend the existing archive model;
 // they are not another database or another balance ledger.
 import {hash,clone} from './primitives.js';
@@ -3101,6 +3102,7 @@ export function withArchiveTables(config,power){
  return {...config,records:compactTableSchemas(records,d)};
 }
 export function separateArchiveTables(power,a,b){
+ if(a?.adapterId===CUSTOM_TABLE_ADAPTER||b?.adapterId===CUSTOM_TABLE_ADAPTER)return a?.adapterId!==b?.adapterId||a?.recordId!==b?.recordId;
  if(frameworkConfigured(power)&&a?.adapterId===b?.adapterId&&a?.recordId!==b?.recordId&&(a?.recordId?.startsWith('framework_')||b?.recordId?.startsWith('framework_')))return true;
  const d=archiveTableDefinition(power),tables=d?[...d.tables,...d.retiredTables]:[];const isTable=x=>Boolean(d&&x?.adapterId===d.adapter&&tables.some(t=>t.id===x.recordId));
  // A declared subtable object and a legacy/main archive may legitimately share

@@ -1,4 +1,5 @@
 import {assert,clone} from './primitives.js';
+import {CUSTOM_TABLE_ADAPTER,customTableSchema} from './custom-tables.js';
 import {creationConfig} from './creation-config.js';
 import {archiveTableDefinition} from './archive-table-definitions.js';
 import {selectedTableDefinition,frameworkSelectionPolicy,legacyFrameworkForType} from './record-frameworks.js';
@@ -15,13 +16,16 @@ function distinctTableObjects(a,b,table){
  }));
 }
 export function archiveTables(power){
- const config=creationConfig(power),d=selectedTableDefinition(power,config,archiveTableDefinition(power,config));if(!d||!config)return null;
+ const config=creationConfig(power);
+ const d=config?selectedTableDefinition(power,config,archiveTableDefinition(power,config)):null;
+ const custom=(power.customTables||[]).map(table=>({...customTableSchema(table),adapter:CUSTOM_TABLE_ADAPTER,kind:'entity',manualOnly:table.mode==='manual',retain:table.description,update:'同一行沿用原档案。只填写已确认的变化，未提及的列保留。'}));
+ if(!d&&!custom.length)return null;
  const fields=t=>{const r=config.records.find(r=>r.id===t.id);return r?[{...t,label:r.label,fields:r.fields}]:[];};
- return {...d,tables:d.tables.flatMap(fields),retiredTables:d.retiredTables.flatMap(fields)};
+ return {...(d||{adapter:config?.id||CUSTOM_TABLE_ADAPTER,hash:config?.target?.primaryHashes?.[0]}),tables:[...(d?.tables.flatMap(fields)||[]),...custom],retiredTables:d?.retiredTables.flatMap(fields)||[]};
 }
-export function tableForRecord(power,record){const spec=archiveTables(power);return spec&&record?.specific?.adapterId===spec.adapter?[...spec.tables,...spec.retiredTables].find(t=>t.id===record.specific.recordId):null;}
+export function tableForRecord(power,record){const spec=archiveTables(power);return spec&&record?.specific?[...spec.tables,...spec.retiredTables].find(t=>t.id===record.specific.recordId&&(t.adapter||spec.adapter)===record.specific.adapterId):null;}
 export function archiveNeedsDetails(record,spec){
- return Boolean(spec&&record?.specific?.adapterId===spec.adapter&&[...spec.tables,...spec.retiredTables].some(t=>t.id===record.specific.recordId)&&!Object.values(record.specific.fields||{}).some(v=>String(v??'').trim()));
+ return Boolean(spec&&record?.specific&&[...spec.tables,...spec.retiredTables].some(t=>!t.manualOnly&&t.id===record.specific.recordId&&(t.adapter||spec.adapter)===record.specific.adapterId)&&!Object.values(record.specific.fields||{}).some(v=>String(v??'').trim()));
 }
 export function tableTarget(power,raw){
  const spec=archiveTables(power),table=spec&&[...spec.tables,...spec.retiredTables].find(t=>t.id===raw.recordId);if(!table){
@@ -31,12 +35,14 @@ export function tableTarget(power,raw){
   }
   assert(raw.operation===undefined,'只有已声明长期子表接收 operation');return null;
  }
+ assert(!table.manualOnly,'这张自定义表仅供手填');
+ const adapter=table.adapter||spec.adapter;
  assert(!table.disabled,'该记录框架未启用；旧档保留可查看，请先启用对应框架再自动更新');
  assert(raw.operation===undefined||['insert','update','transition'].includes(raw.operation),'子表操作须为 insert、update 或 transition；不允许删除或批量覆盖');
- const rows=Object.values(power.archives||{}).filter(r=>r.specific?.adapterId===spec.adapter&&r.specific.recordId===table.id);
+ const rows=Object.values(power.archives||{}).filter(r=>r.specific?.adapterId===adapter&&r.specific.recordId===table.id);
  const matches=table.kind==='singleton'?rows:rows.filter(r=>sameIdentity(r.specific.fields,raw.details,table)||names(r).includes(key(raw.name))&&!distinctTableObjects(r.specific.fields,raw.details,table));
  const explicit=raw.archiveId?power.archives?.[raw.archiveId]:null;
- assert(!raw.archiveId||explicit?.specific?.adapterId===spec.adapter&&explicit.specific.recordId===table.id,'子表更新必须指向同一分类中的原档案');
+ assert(!raw.archiveId||explicit?.specific?.adapterId===adapter&&explicit.specific.recordId===table.id,'子表更新必须指向同一分类中的原档案');
  // Names can resolve a unique row, but recency cannot establish identity.
  const identified=fullIdentity(raw.details,table)?matches.filter(r=>sameIdentity(r.specific.fields,raw.details,table)):[];
  if(!explicit&&matches.length>1&&identified.length!==1){

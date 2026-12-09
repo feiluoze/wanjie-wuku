@@ -1,3 +1,4 @@
+import {CUSTOM_TABLE_ADAPTER, customTableSchema} from './custom-tables.js';
 import {withBuiltinStatusbar} from './builtin-statusbar.js';
 import {withArchiveTables} from './archive-table-definitions.js';
 import {withFrameworkRecords} from './record-frameworks.js';
@@ -18,3 +19,9 @@ function baseCreationConfig(power){
 export const creationRules = (power,operationId='',goal='') => isMmlc(power) ? power.rules+"\n\n以下是漫漫长路玩法参考，仅用于拟定，不作为已拥有成果：\n"+mmlcRuleSelection(operationId,goal).text : power.rules;
 
 export function creationConfig(power){return withFrameworkRecords(withArchiveTables(withBuiltinStatusbar(baseCreationConfig(power),power),power),power);}
+
+export function archiveReviewConfig(power){
+ const config=creationConfig(power), custom=power?.customTables?.filter(table=>table.mode==='ai').map(customTableSchema);
+ if(!custom?.length)return config;
+ return {...(config||{id:CUSTOM_TABLE_ADAPTER,version:'1.0.0'}),records:[...(config?.records||[]),...custom]};
+}

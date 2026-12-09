@@ -1,3 +1,5 @@
+import {CUSTOM_TABLE_ADAPTER,customTable,saveCustomTable} from './custom-tables.js';
+import {supportsRecordFrameworks} from './record-frameworks.js';
 import {bindMmlcLinks} from './mmlc-links.js';
 import {taishiWorldKey,separateTaishiWorlds} from './taishi-fill.js';
 import {archiveResource} from './builtin-resources.js';
@@ -151,12 +153,39 @@ export function saveArchive(power, input, source) {
   return power.archives[id];
 }
 export const archiveMethods = {
-  openArchive(id = null) {
+  openCustomTable(id) {
+    const snapshot=this.ensureStable(), power=snapshot.state.powers[this.powerId];
+    assert(power?.active&&supportsRecordFrameworks(power),'请先选择已启用的普通武库词条');
+    const table=id?customTable(power,id):null;
+    assert(!id||table,'表格已变化，请重新打开');
+    this.customTableDraft={powerId:power.id,id,captured:{chatKey:snapshot.chatKey,stateId:snapshot.state.id,revision:snapshot.state.revision}};
+    this.ui.showCustomTableSettings(power,table);
+  },
+  async saveCustomTable(data) {
+    const draft=this.customTableDraft;
+    assert(draft?.powerId===this.powerId,'请重新打开自定义表格');
+    assert(!this.busy&&!this.mainBusy&&!this.committing&&!this.pendingArchiveReview&&!this.archiveReviewJob&&!this.manualBatchRun,'请先处理当前整理任务与候选');
+    this.ensureStable();this.committing=true;
+    try {
+      await this.store.transact(next=>{
+        const power=next.powers[draft.powerId];
+        assert(power?.active&&supportsRecordFrameworks(power),'词条已变化，请重新打开');
+        saveCustomTable(power,draft.id,data.values,uid);
+      },{captured:draft.captured});
+      this.customTableDraft=null;
+      this.ui.closeDialog();this.notice('自定义表格已保存。');
+    } finally {this.committing=false;this.refresh();}
+  },
+  openArchive(id = null, tableId = null) {
     const snapshot = this.ensureStable(), power = snapshot.state.powers[this.powerId];
     assert(power?.active, '请先选择已启用的金手指');
     const record = id ? power.archives?.[id] : null;
     assert(!id || record, '档案不存在');
-    this.archiveDraft = { powerId: power.id, id, contextHash: hash(stable(snapshot.hashes)), captured: { chatKey: snapshot.chatKey, stateId: snapshot.state.id, revision: snapshot.state.revision } };
+    const customId=record?.specific?.adapterId===CUSTOM_TABLE_ADAPTER?record.specific.recordId:tableId;
+    const table=customId?customTable(power,customId):null;
+    assert(!customId||table,'自定义表格已变化，请重新打开');
+    this.archiveDraft = { powerId: power.id, id, customId, contextHash: hash(stable(snapshot.hashes)), captured: { chatKey: snapshot.chatKey, stateId: snapshot.state.id, revision: snapshot.state.revision } };
+    if(table){this.ui.showCustomTableRow(table,record);return;}
     this.ui.showArchive(power, record, getContext().chat, snapshot.state);
   },
   async moveArchive(data) {
@@ -184,9 +213,11 @@ export const archiveMethods = {
         const fields = Object.fromEntries(Object.keys(ARCHIVE_FIELDS[v.type] || {}).map(k => [k, v[`field:${k}`] || '']));
         const undoBefore=journalSnapshot(next,power.id);
         const before = { ...power.archives };
-        const old=power.archives?.[draft.id],specific=old?.specific?clone(old.specific):undefined;if(specific){const def=creationConfig(power)?.records.find(r=>r.id===specific.recordId);if(def)specific.labels={...specific.labels,...Object.fromEntries(def.fields.map(f=>[f.id,f.label]))};}if(specific)for(const k of Object.keys(specific.labels))if(!['source_profile','time_state'].includes(k)&&!(archiveResource(power,specific.recordId,k))&&Object.hasOwn(v,'specific:'+k))specific.fields[k]=text(v['specific:'+k],4000).trim();
+        const old=power.archives?.[draft.id],table=customTable(power,draft.customId);
+        assert(!draft.customId||table,'自定义表格已变化，请重新打开');
+        const specific=table?{adapterId:CUSTOM_TABLE_ADAPTER,recordId:table.id,version:'1.0.0',label:table.label,labels:Object.fromEntries(table.fields.map(f=>[f.id,f.label])),fields:{...old?.specific?.fields}}:old?.specific?clone(old.specific):undefined;if(specific){const def=creationConfig(power)?.records.find(r=>r.id===specific.recordId);if(def)specific.labels={...specific.labels,...Object.fromEntries(def.fields.map(f=>[f.id,f.label]))};}if(specific)for(const k of Object.keys(specific.labels))if(!['source_profile','time_state'].includes(k)&&!(archiveResource(power,specific.recordId,k))&&Object.hasOwn(v,'specific:'+k))specific.fields[k]=text(v['specific:'+k],4000).trim();
         if(isTaishi(power)&&specific){resolveTaishiLinks(power,{id:draft.id,specific});assertRelation(power,{id:draft.id,specific});}
-        const record = saveArchive(power, { id: draft.id, type: v.type, name: v.name, status: v.status, ownerPowerId:power.id, fields,...(specific?{specific}:{}) }, archiveSource(getContext().chat, note));
+        const record = saveArchive(power, { id: draft.id, type: table?'record':v.type, name: v.name, status: v.status, ownerPowerId:power.id, fields,...(specific?{specific}:{}) }, archiveSource(getContext().chat, note));
         if(isTaishi(power)&&specific&&['companion','relation'].includes(specific.recordId)){power.taishiLocks ||= {};if(v.protectRelations==='on')power.taishiLocks[record.id]=(specific.recordId==='relation'?RELATION_FIELDS:['social','relationship']).filter(k=>specific.fields[k]);else power.taishiLocks[record.id]=[];}
         saveArchiveUpdate(power,before,[record],[],{chat:getContext().chat});
         saveArchiveUndo(next,power.id,undoBefore,'手工纠错');

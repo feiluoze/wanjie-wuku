@@ -5,7 +5,7 @@ export function archiveLibraryPage(power, {query='', category='', type='', statu
   const all=Object.values(power.archives || {});
   const categoryKey = row => row.specific ? row.specific.adapterId+'/'+row.specific.recordId : 'legacy';
   const spec=archiveTables(power);
-  const categories=[...new Map([...(spec?.tables||[]).map(t=>[spec.adapter+'/'+t.id,t.label]),...all.map(row=>[categoryKey(row),row.specific?.label || '通用与旧档案'])]).entries()];
+  const categories=[...new Map([...(spec?.tables||[]).map(t=>[(t.adapter||spec.adapter)+'/'+t.id,t.label]),...all.map(row=>[categoryKey(row),row.specific?.label || '通用与旧档案'])]).entries()];
   const q=normalize(query).trim();
   const pendingRow=row=>archiveNeedsDetails(row,spec);
   const filtered=all.filter(row=>(!pending || pendingRow(row)) && (!category || categoryKey(row)===category) && (!type || row.type===type) && (!status || row.status===status) && (!q || normalize([row.name,...Object.values(row.fields || {}),...Object.values(row.specific?.fields || {})].join('\n')).includes(q)))

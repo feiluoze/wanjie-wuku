@@ -1549,3 +1549,6 @@
   }
   .wjwk .wjwk-subtable-preview td { padding: 3px 0; border: 0; }
 }
+
+.wjwk .wjwk-custom-table-scroll{overflow-x:auto}
+@media(min-width:601px){.wjwk .wjwk-custom-table{table-layout:auto}.wjwk .wjwk-custom-table th:nth-child(n){width:auto;min-width:6em}.wjwk .wjwk-custom-table td{max-width:18rem}}

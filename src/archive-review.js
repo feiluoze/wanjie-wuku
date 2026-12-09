@@ -35,7 +35,8 @@ import {archiveReadAnchor} from './archive-tags.js';
 import {evidenceParts,canonicalFields,fieldDiagnostic,reviewFloorCoverage,assertSnapshotPatch,assertFactEvidence} from './archive-protocol.js';
 import { journalSnapshot, saveArchiveUndo } from './archive-journal.js';
 import {shoppingReceipt,applyShoppingReceipt} from './shopping-receipt.js';
-import { creationConfig } from './creation-config.js';
+import {CUSTOM_TABLE_ADAPTER,customTable,manualTableRow} from './custom-tables.js';
+import { archiveReviewConfig } from './creation-config.js';
 import { normalizeSpecific } from './specialized-records.js';
 import { creationReviewItems, CREATION_RESULTS_PROMPT, normalizeCreationResults, applyCreationResults } from './creation-results.js';
 import { terminalReviewOrders, TERMINAL_RESULT_PROMPT, normalizeTerminalResults, applyTerminalResults } from './terminal-results.js';
@@ -100,11 +101,12 @@ export function archivePrompt(power, sources, chat, playerNote = '', { automatic
   const depth = automatic ? normalizeArchiveAuto(power.archiveAuto).context : 0, first = sources[0]?.index ?? 0;
   const context = depth ? archiveContextWindow(chat,first,depth,power.archiveReadRange?.tagFilter) : [];
 
-  const records=Object.values(power.archives||{}).filter(r=>!foreignArchiveOwner(r,power,state)&&archiveContextCurrent(r,chat)).map(r=>projectResourceStatus(power,r));
+  const readableRows=Object.values(power.archives||{}).filter(r=>!manualTableRow(power,r));
+  const records=readableRows.filter(r=>!foreignArchiveOwner(r,power,state)&&archiveContextCurrent(r,chat)).map(r=>projectResourceStatus(power,r));
   const focus=isTaishi(power)&&!setupReferences&&!taishiDraft&&!(!taishiEvolution&&playerNote)?taishiFocus(power,records,[...sources.map(s=>s.content),...context.map(s=>s.content),playerNote].join('\n'),{worldId:taishiEvolution?.worldId,evolution:Boolean(taishiEvolution)}):null;
   const payload = { ownership:ownershipContext(state,power), task: '核对经营档案变化', rules: power.rules, fieldTypes: ARCHIVE_FIELDS, statuses: ARCHIVE_STATUS,
-    staleIdentities:Object.values(power.archives||{}).filter(r=>!archiveContextCurrent(r,chat)).map(r=>({id:r.id,name:r.name,type:r.type,recordId:r.specific?.recordId})), current: selectArchiveInput(records,[playerNote,...sources.map(s=>s.content),...context.map(s=>s.content)].join('\n'),{compact:!setupReferences&&!taishiDraft&&!taishiEvolution,...(focus?{focusIds:focus.ids}:{})}), sources: sources.map(({readFilter,...s}) => ({ ...s, floor: s.index + 1 })),
-    terminalOrders: playerNote ? [] : terminalOrders, creationItems:playerNote?[]:creationItems,recordSchemas:creationConfig(power)?.records||[], context, contextPolicy:'context仅辅助理解，合计最多6000字符、每条最多2000字符，可能为尾部节选；不能据此新增成果或将遗漏视为不存在。逐层核对以完整sources为准。', playerNote, setupReferences, explainRules: !isTaishi(power) && !isMmlc(power) && !currentPlayerGuide(power) };
+    staleIdentities:readableRows.filter(r=>!archiveContextCurrent(r,chat)).map(r=>({id:r.id,name:r.name,type:r.type,recordId:r.specific?.recordId})), current: selectArchiveInput(records,[playerNote,...sources.map(s=>s.content),...context.map(s=>s.content)].join('\n'),{compact:!setupReferences&&!taishiDraft&&!taishiEvolution,...(focus?{focusIds:focus.ids}:{})}), sources: sources.map(({readFilter,...s}) => ({ ...s, floor: s.index + 1 })),
+    terminalOrders: playerNote ? [] : terminalOrders, creationItems:playerNote?[]:creationItems,recordSchemas:archiveReviewConfig(power)?.records||[], context, contextPolicy:'context仅辅助理解，合计最多6000字符、每条最多2000字符，可能为尾部节选；不能据此新增成果或将遗漏视为不存在。逐层核对以完整sources为准。', playerNote, setupReferences, explainRules: !isTaishi(power) && !isMmlc(power) && !currentPlayerGuide(power) };
   const resourceContract=resourcePolicy(power);if(resourceContract)payload.resourceLedger=resourceContract;
   const originalStatusbar=statusbarPolicy(power);if(originalStatusbar)payload.originalStatusbar=originalStatusbar;
   const tables=archiveTablePolicy(power);if(tables){
@@ -132,14 +134,14 @@ export function archivePrompt(power, sources, chat, playerNote = '', { automatic
     payload.importPolicy='current保留完整身份目录；identityOnly仅省略与本次无关的旧详情，不代表旧字段为空。复用同名人物的archiveId，只提交本次明确的新字段，不清空或改写未提供的旧字段。';
   }
   if(taishiEvolution){payload.taishiEvolution={...taishiEvolution,worldName:evolutionWorld(power,taishiEvolution).name};payload.task='世界自主发展候选';evolutionInstruction(power,taishiEvolution);}
-  if(creationConfig(power)?.id==='wuku.precedent')payload.collectionPolicy='独立先例、援引与新事实分别保存。sources中每条明确先例逐条处理，不只保留最近几条，不将不同事件合成先例合集。重复援引引用已有先例，不重复新建；名称用具体事件与结果区分。旧通用合集不自动拆分删除，不能把它覆盖成单条。批次最多256项，超出需缩小读取范围分批整理。';
-  if(['wuku.harvest','wuku.cost_reduction','wuku.all_rewards','wuku.exponential','wuku.mass_energy','wuku.story_points'].includes(creationConfig(power)?.id))payload.settlementPolicy='仅整理正文明确事实，不执行规则中的自动结算。每次独立事件使用稳定名称和已有archiveId；回执与正文描述同一事件只保存一次。原始收获、实际最终结果、已交付及剩余待兑现分别记录；补交更新原权益，不重建整份奖励。原始成本和实际付出分别保存，不以节省额入账。余额快照不是收入，不自动修改插件资源账本；负余额依正文保留。规则倍率、公式、每日额度不是本轮已发生事实，不按电脑时间发放。永久成长、临时强化、货币与节点分别核对；同份源量的当前承载不能重复当库存。缺少实际结果或规则自相矛盾时留空并在message说明，禁止自行选择更大倍率或推算余额。旧通用档案保留，不自动拆分或删除。';
+  if(archiveReviewConfig(power)?.id==='wuku.precedent')payload.collectionPolicy='独立先例、援引与新事实分别保存。sources中每条明确先例逐条处理，不只保留最近几条，不将不同事件合成先例合集。重复援引引用已有先例，不重复新建；名称用具体事件与结果区分。旧通用合集不自动拆分删除，不能把它覆盖成单条。批次最多256项，超出需缩小读取范围分批整理。';
+  if(['wuku.harvest','wuku.cost_reduction','wuku.all_rewards','wuku.exponential','wuku.mass_energy','wuku.story_points'].includes(archiveReviewConfig(power)?.id))payload.settlementPolicy='仅整理正文明确事实，不执行规则中的自动结算。每次独立事件使用稳定名称和已有archiveId；回执与正文描述同一事件只保存一次。原始收获、实际最终结果、已交付及剩余待兑现分别记录；补交更新原权益，不重建整份奖励。原始成本和实际付出分别保存，不以节省额入账。余额快照不是收入，不自动修改插件资源账本；负余额依正文保留。规则倍率、公式、每日额度不是本轮已发生事实，不按电脑时间发放。永久成长、临时强化、货币与节点分别核对；同份源量的当前承载不能重复当库存。缺少实际结果或规则自相矛盾时留空并在message说明，禁止自行选择更大倍率或推算余额。旧通用档案保留，不自动拆分或删除。';
   payload.sources=sources.map(s=>{const parts=evidenceParts(s.content);return {...s,content:parts.body,settlements:parts.settlements,statusSnapshots:parts.statusSnapshots,floor:s.index+1};});
   payload.context=context.map(s=>({...s,content:evidenceParts(s.content).body}));
   payload.readingPolicy='初始化与每次更新都把主状态栏和所有已启用子表一起核对：该建档就建档，有变化就更新，无变化保留。settlements.facts 是本轮正式结算的主要依据；statusSnapshots（含MMLC-archive长期总档）只核对现状；旧存量不作为本轮新收益重复累加，首次出现的明确现状可作为存量建档；content 是补充叙事。opportunities 是未选择的机会，不是行动或到账。每项先判定所属金手指，不按出现位置推断归属。跨楼层同一对象沿用 ID；较新的状态更新不抹除旧的独立成果，重复记载不重复建档。快照遗漏不等于明确删除，前后冲突保留待核对，不擅自选最新或更大值。无结算时可使用明确叙事事实。缺少详细属性时先建立基础记录，明细留空，不能因此不记。';
   payload.taskMode=taishiDraft?'draft':taishiEvolution?'evolution':setupReferences?'worldbook':playerNote?'supplement':'narrative';
   payload.moduleKind=isTaishi(power)?'taishi':isMmlc(power)?'mmlc':'wuku';
-  payload.limits={changes:creationConfig(power)?.id==='wuku.precedent'?256:64,fieldCharacters:4000,terminalResults:24,creationResults:24};
+  payload.limits={changes:archiveReviewConfig(power)?.id==='wuku.precedent'?256:64,fieldCharacters:4000,terminalResults:24,creationResults:24};
   if(payload.taskMode!=='narrative')payload.readingPolicy={supplement:'只整理playerNote明确补充，不把sources或参考资料扩成新收益。',worldbook:'只提取本批所选世界书片段的原始设定；不是本轮结算，不自行续写。',draft:'仅按taishiDraft范围补全待确认草案，不冒充正文事实。',evolution:'仅按taishiEvolution范围和内部历时生成待确认发展候选，不冒充正文事实。'}[payload.taskMode];
   if(taishiDraft?.kind==='companion'&&referenceBatch)payload.readingPolicy='只录入本次所选世界书中有独立人设的人物，严格保留原设定，不创作补全，不把提及的亲属、统治者或组织一并登记。复用已有普通人物，确认保存后才采用玩家选择的眷属身份；不生成契约或共同经历。';
   if(isTaishi(power))payload.fillPolicy=taishiFillPolicy(payload.taskMode,payload.recordSchemas);
@@ -163,25 +165,30 @@ export function archivePrompt(power, sources, chat, playerNote = '', { automatic
   return {reading,archivePowerId:power.id,databasePromptTrial:false,archiveSchema:archiveResponseSchema(payload),setupReferences,personReferences:Boolean(taishiDraft?.kind==='companion'&&referenceBatch),system:preset.system,user:body,inputCharacters:inputCharacterBreakdown(payload)};
 }
 export function normalizeArchiveChanges(data, power, sources, chat, playerNote = '',{playerJoining=false,state={},identityPower=power}={}) {
-  assert(Array.isArray(data.changes) && data.changes.length <= (creationConfig(power)?.id==='wuku.precedent'?256:64), '档案变化列表无效或超过本批上限');
+  assert(Array.isArray(data.changes) && data.changes.length <= (archiveReviewConfig(power)?.id==='wuku.precedent'?256:64), '档案变化列表无效或超过本批上限');
   const seen = new Map();
   return data.changes.map((raw,inputIndex) => {
     assert(raw && typeof raw === 'object' && !Array.isArray(raw), '档案变化无效');
-    raw=normalizeArchiveEnvelope(raw,creationConfig(power));
+    raw=normalizeArchiveEnvelope(raw,archiveReviewConfig(power));
     assert(Object.keys(raw).every(k => ['archiveId', 'type', 'name', 'status', 'fields', 'sourceIndex', 'quote', 'ruleQuote', 'recordId', 'details', 'ownerPowerId', 'operation', ...(isMmlc(power) ? ['module'] : [])].includes(k)), '档案核对包含不允许的操作字段');
     assert(raw.ownerPowerId===undefined||raw.ownerPowerId===power.id,'变化所属金手指与当前词条不符');
     // Exact declared UI labels are aliases, never infer a category from content.
     const typeAlias=raw.type==='种群'?'population':Object.entries(ARCHIVE_TYPES).find(([,label])=>label===raw.type)?.[0];
-    const recordAliases=creationConfig(power)?.records.filter(r=>r.label===raw.recordId)||[];
+    const recordAliases=archiveReviewConfig(power)?.records.filter(r=>r.label===raw.recordId)||[];
     raw={...raw,...(typeAlias?{type:typeAlias}:{}),...(recordAliases.length===1?{recordId:recordAliases[0].id}:{})};
-    if(!Object.hasOwn(ARCHIVE_TYPES,raw.type)&&raw.recordId&&raw.type===raw.recordId&&creationConfig(power)?.records.some(r=>r.id===raw.recordId))raw={...raw,type:'record'};
+    if(!Object.hasOwn(ARCHIVE_TYPES,raw.type)&&raw.recordId&&raw.type===raw.recordId&&archiveReviewConfig(power)?.records.some(r=>r.id===raw.recordId))raw={...raw,type:'record'};
     raw=normalizeStatusbarOperation(power,raw);
     const suppliedName=text(raw.name,200).trim();
     const mainStatus=statusbarTarget(power,raw);if(mainStatus)raw={...raw,name:mainStatus.name,type:'record',fields:{description:'原文状态栏：'+mainStatus.name},...(mainStatus.before?{archiveId:mainStatus.before.id}:{})};
+    const addressed=raw.archiveId&&identityPower.archives?.[raw.archiveId];
+    assert(!manualTableRow(power,addressed),'这张自定义表仅供手填');
+    if(raw.recordId===undefined&&addressed?.specific?.adapterId===CUSTOM_TABLE_ADAPTER)raw={...raw,recordId:addressed.specific.recordId};
+    if(customTable(power,raw.recordId))raw={...raw,type:'record'};
     const table=tableTarget(power,raw);if(table)raw={...raw,name:table.name,...(table.before?{archiveId:table.before.id}:{})};
     let type = raw.type; const name = text(raw.name, 200).trim();
     assert(Object.hasOwn(ARCHIVE_TYPES, type) && name, '档案类型或名称无效');
-    const before = raw.archiveId ? identityPower.archives?.[raw.archiveId] : table?table.before:(isTaishi(power)&&raw.recordId==='relation'?findRelation(identityPower,raw.details):null)||findArchiveObject(identityPower,name,raw.module,isTaishi(power)?raw.recordId:undefined,isTaishi(power)?taishiWorldKey(identityPower,raw.details):undefined);
+    const ordinaryPower=power.customTables?.length ? {...identityPower,archives:Object.fromEntries(Object.entries(identityPower.archives||{}).filter(([,row])=>row.specific?.adapterId!==CUSTOM_TABLE_ADAPTER))} : identityPower;
+    const before = raw.archiveId ? identityPower.archives?.[raw.archiveId] : table?table.before:(isTaishi(power)&&raw.recordId==='relation'?findRelation(identityPower,raw.details):null)||findArchiveObject(ordinaryPower,name,raw.module,isTaishi(power)?raw.recordId:undefined,isTaishi(power)?taishiWorldKey(identityPower,raw.details):undefined);
     assert(!raw.archiveId || before, '引用的档案不存在');
     if(isTaishi(power))assertStructureCandidate(power,raw,before);
     if(isTaishi(power)&&before?.type==='environment'&&['world','region'].includes(raw.recordId)&&raw.type!==before.type&&Object.hasOwn(raw.fields||{},'description')){
@@ -190,7 +197,7 @@ export function normalizeArchiveChanges(data, power, sources, chat, playerNote =
     }
     if(isTaishi(power)&&before?.type==='environment'&&['world','region'].includes(raw.recordId))type=before.type;
     const suppliedFields=Boolean(raw.fields&&typeof raw.fields==='object'&&Object.keys(raw.fields).length);
-    try{raw=canonicalFields({...raw,type:before?.type||type},ARCHIVE_FIELDS,creationConfig(power)?.records.find(r=>r.id===raw.recordId));}
+    try{raw=canonicalFields({...raw,type:before?.type||type},ARCHIVE_FIELDS,archiveReviewConfig(power)?.records.find(r=>r.id===raw.recordId));}
     catch(error){if(before&&before.type!==type)throw Error(`「${before.name}」AI分类与原档案不符，且字段不兼容：${error.message}`);throw error;}
     if (before && before.type !== type) {
       assert(raw.fields && Object.keys(raw.fields).length && Object.keys(raw.fields).every(k => Object.hasOwn(ARCHIVE_FIELDS[before.type], k)), `「${before.name}」AI分类与原档案不符，且字段不兼容；请重新AI整理，沿用原类型${before.type}`);
@@ -213,7 +220,7 @@ export function normalizeArchiveChanges(data, power, sources, chat, playerNote =
     const { manual, source, quote, index: sourceIndex } = evidence, ruleQuote = text(raw.ruleQuote ?? '', 1200);
     if(!manual)assertFactEvidence(quote,source.content);
     if(!manual)assertTaishiOwnership(power,raw,before,quote,source.content);
-    if(!manual)assertArchiveOwnership(power,raw,{before,mainStatus,table:table?.table,config:creationConfig(power),policy:archiveTables(power)?.ownership,quote,content:source.content,state,suppliedName});
+    if(!manual)assertArchiveOwnership(power,raw,{before,mainStatus,table:table?.table,config:archiveReviewConfig(power),policy:archiveTables(power)?.ownership,quote,content:source.content,state,suppliedName});
     const specific=normalizeSpecific(raw,power,before,{recovery,chat});
     assertTaishiClaims(power,{...raw,fields:patch},before,specific,{playerJoining});
     if(!manual&&!recovery)assertSnapshotPatch(before,patch,raw.details,quote,source.content);
@@ -233,17 +240,17 @@ export function normalizeArchiveBatch(data,power,sources,chat,playerNote='',stat
  assert(Array.isArray(data.changes),'候选列表格式无效：changes必须为数组');
  assert(data.changes.length<=MAX_RETURNED_CHANGES,'候选变化超过本地安全处理上限'+MAX_RETURNED_CHANGES+'，请保留原始结果后分段核对');
  const issues=[],skippedOwnership=[],ignoredChanges=[],blockedFloors=new Set();
- const reject=(kind,index,raw,error)=>{issues.push({kind,index,name:String(raw?.name||raw?.orderId||raw?.creationId||'未知条目').slice(0,200),sourceIndex:raw?.sourceIndex,quote:String(raw?.quote||'').slice(0,4000),reason:error.message,...(kind==='成果'?{diagnostic:error.relationDiagnostic||fieldDiagnostic(raw,ARCHIVE_FIELDS,creationConfig(power)?.records.find(r=>r.id===raw?.recordId))}:{}),...(error.fieldCandidate?{candidate:clone(raw),repairable:true}:{}),...(error.archiveTargets?{archiveTargets:error.archiveTargets}:{}),...(error.fieldConflicts?{conflicts:error.fieldConflicts,candidate:clone(raw)}:{})});try{const evidence=resolveArchiveEvidence(raw?.sourceIndex,String(raw?.quote||''),sources,playerNote);if(!evidence.manual)blockedFloors.add(evidence.source.index);}catch{for(const source of sources)blockedFloors.add(source.index);}};
+ const reject=(kind,index,raw,error)=>{issues.push({kind,index,name:String(raw?.name||raw?.orderId||raw?.creationId||'未知条目').slice(0,200),sourceIndex:raw?.sourceIndex,quote:String(raw?.quote||'').slice(0,4000),reason:error.message,...(kind==='成果'?{diagnostic:error.relationDiagnostic||fieldDiagnostic(raw,ARCHIVE_FIELDS,archiveReviewConfig(power)?.records.find(r=>r.id===raw?.recordId))}:{}),...(error.fieldCandidate?{candidate:clone(raw),repairable:true}:{}),...(error.archiveTargets?{archiveTargets:error.archiveTargets}:{}),...(error.fieldConflicts?{conflicts:error.fieldConflicts,candidate:clone(raw)}:{})});try{const evidence=resolveArchiveEvidence(raw?.sourceIndex,String(raw?.quote||''),sources,playerNote);if(!evidence.manual)blockedFloors.add(evidence.source.index);}catch{for(const source of sources)blockedFloors.add(source.index);}};
  const isolate=(kind,raw,max,normalize,identity,signature)=>{
   if(raw===undefined)return [];assert(Array.isArray(raw)&&raw.length<=max,kind+'列表无效');
   const groups=new Map();for(let start=0;start<raw.length;start+=REVIEW_SEGMENT_SIZE)raw.slice(start,start+REVIEW_SEGMENT_SIZE).forEach((item,offset)=>{const index=start+offset;try{const row=normalize(item,index);if(!row)return;const id=identity(row);if(!groups.has(id))groups.set(id,[]);groups.get(id).push({row,index,item});}catch(e){reject(kind,index,item,e);}});
   const rows=[];for(const group of groups.values()){if(group.some(g=>signature(g.row)!==signature(group[0].row))){for(const g of group)reject(kind,g.index,g.item,Error('同一对象出现互相冲突的更新，整组留待重查'));}else rows.push(group[0].row);}return rows;
  };
- const linkRows=data.changes.map(raw=>{try{const r=unwrapArchiveInput(normalizeArchiveEnvelope(raw,creationConfig(power))),definition=creationConfig(power)?.records.find(d=>d.id===r?.recordId||d.label===r?.recordId);return definition?{...r,recordId:definition.id}:r;}catch{return raw;}});
+ const linkRows=data.changes.map(raw=>{try{const r=unwrapArchiveInput(normalizeArchiveEnvelope(raw,archiveReviewConfig(power))),definition=archiveReviewConfig(power)?.records.find(d=>d.id===r?.recordId||d.label===r?.recordId);return definition?{...r,recordId:definition.id}:r;}catch{return raw;}});
  const changes=isolate('成果',data.changes,MAX_RETURNED_CHANGES,(raw,index)=>{const owner=foreignArchiveOwner(raw,power,state);if(owner){skippedOwnership.push({name:String(raw?.name||'未知对象').slice(0,200),ownerId:owner.id,ownerName:owner.name,reason:owner.reason});return null;}
  // A dedicated adapter does not invalidate an otherwise valid generic archive.
  // Explicit recordId/details still pass normalizeSpecific; never guess a category.
- const config=creationConfig(power),unwrapped=unwrapArchiveInput(normalizeArchiveEnvelope(raw,config));
+ const config=archiveReviewConfig(power),unwrapped=unwrapArchiveInput(normalizeArchiveEnvelope(raw,config));
  const categoryBefore=unwrapped.archiveId?power.archives?.[unwrapped.archiveId]:!isTaishi(power)&&!isMmlc(power)&&!unwrapped.recordId?findArchiveObject(power,unwrapped.name,unwrapped.module):null;
  assertStatusbarResourceFields(power,unwrapped);assertNoResourceClone(power,unwrapped);
  const categorized=resolveArchiveCategory(unwrapped,config,categoryBefore);
@@ -286,6 +293,7 @@ export function normalizeArchiveBatch(data,power,sources,chat,playerNote='',stat
 }
 export function archiveChangeTarget(change, power, target, chat) {
   const before = target ? power.archives?.[target] : null;
+  assert(!manualTableRow(power,before)&&!manualTableRow(power,change),'这张自定义表仅供手填');
   assert(!change.recovery || target === change.id, '恢复档案必须保存到原对象');
   assert(!target || before && before.type === change.type, '所选原对象不存在或类型不符');
   assert(!before?.specific||!change.specific||before.specific.adapterId===change.specific.adapterId&&before.specific.recordId===change.specific.recordId,'所选对象属于另一种专用统计分类');
@@ -642,7 +650,7 @@ export const archiveReviewMethods = {
     const power=snapshot.state.powers[pending.powerId],targetId=data.targetArchiveId;
     if(targetId!==undefined){
       const targets=issue.archiveTargets,target=power.archives?.[targetId];
-      assert(typeof targetId==='string'&&targets?.options?.some(o=>o.id===targetId)&&target?.specific?.recordId===targets.recordId&&target.specific.adapterId===creationConfig(power)?.id,'请选择本次候选列出的同一子表原档案');
+      assert(typeof targetId==='string'&&targets?.options?.some(o=>o.id===targetId)&&target?.specific?.recordId===targets.recordId&&target.specific.adapterId===(customTable(power,targets.recordId)?CUSTOM_TABLE_ADAPTER:archiveReviewConfig(power)?.id),'请选择本次候选列出的同一子表原档案');
     }
     let raw;
     if(targetId!==undefined){raw={...clone(issue.candidate),archiveId:targetId,operation:'update'};}
@@ -696,7 +704,7 @@ export const archiveReviewMethods = {
     const issue=pending.issues[Number(data.index)];assert(issue?.conflicts?.length&&issue.candidate,'此候选无需修正或已失效');
     const power=snapshot.state.powers[pending.powerId],raw=issue.candidate,before=raw.archiveId?power.archives[raw.archiveId]:findArchiveObject(power,raw.name,raw.module,isTaishi(power)?raw.recordId:undefined);
     const resolutions={};for(let i=0;i<issue.conflicts.length;i++){const conflict=issue.conflicts[i],choice=data.values?.['conflict:'+data.index+':'+i];assert(['left','right','custom'].includes(choice),'请选择字段内容');resolutions[conflict.key]=choice==='custom'?String(data.values?.['conflict-text:'+data.index+':'+i]||''):conflict[choice];}
-    const fixed=canonicalFields({...raw,type:before?.type||raw.type},ARCHIVE_FIELDS,creationConfig(power)?.records.find(r=>r.id===raw.recordId),{resolutions});
+    const fixed=canonicalFields({...raw,type:before?.type||raw.type},ARCHIVE_FIELDS,archiveReviewConfig(power)?.records.find(r=>r.id===raw.recordId),{resolutions});
     // Revalidate against the whole captured batch, including same-floor duplicates.
     const index=pending.data.changes.findIndex(c=>stable(c)===stable(raw));assert(index>=0,'候选原文已变化');
     const trialData={...pending.data,changes:pending.data.changes.map((c,i)=>i===index?fixed:c)};

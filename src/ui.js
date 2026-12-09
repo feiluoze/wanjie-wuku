@@ -1,3 +1,4 @@
+import {CUSTOM_TABLE_ADAPTER,CUSTOM_TABLE_LIMIT,CUSTOM_COLUMN_LIMIT,customTable} from './custom-tables.js';
 import {frameworkChoicesHTML,frameworkLauncherHTML} from './record-framework-ui.js';
 import {injectionMetrics,formatCharCount,archiveCandidateEditorHTML,repairIssueFormHTML,uiEnhancementMethods} from './ui-enhancements.js';
 import {archiveDisplayFields} from './archives.js';
@@ -63,7 +64,7 @@ export const workbenchAppearance = power => isMmlc(power) ? 'journey' : isTaishi
 const appearanceLabels = { arsenal:'能力藏馆', journey:'修行道场', taishi:'诸界观测台' };
 const moduleMarks = {land:'山',sect:'宗',arts:'经',body:'修',items:'器',spirits:'灵',fleet:'舟',projects:'研'};
 
-export const requiresFormValidation = action => ['archive-merge-compare','archive-merge-preview','frameworks-save','taishi-structure-save','taishi-civilization-save','taishi-schedule-test','taishi-schedule-save','taishi-relation-save','archive-batch-create', 'taishi-world-action-draft', 'taishi-setting-preview', 'taishi-clock-preview', 'taishi-descent-draft', 'taishi-evolve', 'taishi-draft-submit', 'taishi-people-save', 'archive-correct-draft', 'creation-draft', 'creation-refine', 'terminal-draft', 'terminal-confirm', 'archive-tag-preview', 'save-archive-range', 'register', 'save-injection-rule', 'save-baseline', 'save-balances', 'save-settings', 'save-api-profile', 'role-save', 'save-management', 'save-workflow', 'save-archive', 'save-manual-story', 'save-memory', 'preview-memory'].includes(action);
+export const requiresFormValidation = action => ['archive-merge-compare','archive-merge-preview','frameworks-save','custom-table-save','taishi-structure-save','taishi-civilization-save','taishi-schedule-test','taishi-schedule-save','taishi-relation-save','archive-batch-create', 'taishi-world-action-draft', 'taishi-setting-preview', 'taishi-clock-preview', 'taishi-descent-draft', 'taishi-evolve', 'taishi-draft-submit', 'taishi-people-save', 'archive-correct-draft', 'creation-draft', 'creation-refine', 'terminal-draft', 'terminal-confirm', 'archive-tag-preview', 'save-archive-range', 'register', 'save-injection-rule', 'save-baseline', 'save-balances', 'save-settings', 'save-api-profile', 'role-save', 'save-management', 'save-workflow', 'save-archive', 'save-manual-story', 'save-memory', 'preview-memory'].includes(action);
 
 const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const archiveStatus = r => r.status === 'active' ? ({ member: '在册', skill: '已掌握', bond: '有效' })[r.type] || ARCHIVE_STATUS.active : ARCHIVE_STATUS[r.status];
@@ -437,13 +438,14 @@ export class WorkbenchUI {
     const node=this.modal.querySelector('[data-library-results]');if(!node||!this.view.power)return;
     const data=archiveLibraryPage(this.view.power,this.libraryFilter);this.libraryFilter.page=data.page;
     const chat=this.view.managementChat||[];
+    const category=this.libraryFilter.category, custom=category.startsWith(CUSTOM_TABLE_ADAPTER+'/')?customTable(this.view.power,category.split('/')[1]):null;
     const branches=this.view.power.storyBranches||[];
     const branchHTML=branches.length?`<details class="wjwk-support-panel"><summary>旧分支记录 · ${branches.length} 项</summary><p>切换正文分支后失效的记录会暂存在这里，切回原回复可恢复。</p>${branches.map(row=>{
       const {record}=row,floor=record.source.anchor?.index??record.source.index;
       const fields=row.kind==='archive'?[...Object.values(record.fields),...Object.values(record.specific?.fields||{})]:[record.value];
       return `<details><summary>${esc(record.name||record.label)}${Number.isInteger(floor)?' · 第 '+(floor+1)+' 层':''}</summary>${fields.filter(Boolean).map(value=>`<p>${esc(value)}</p>`).join('')}${branchCurrent(row,chat)?btn('restore-story-branch','恢复此版本','wjwk-secondary',this.view.busy,`data-id="${esc(row.id)}"`):'<small>切回对应回复后可恢复。</small>'}</details>`;
     }).join('')}</details>`:'';
-    node.innerHTML=branchHTML+`<div class="wjwk-library-summary" role="status"><span>共 ${data.total} 项</span><span>匹配 ${data.matched} 项</span><span>第 ${data.page+1} / ${data.pages} 页</span></div><div class="wjwk-archive-grid">${data.rows.map(r=>this.archiveCard(r,this.view.managementChat||[],this.view.busy,true)).join('') || empty('没有匹配档案。调整关键词或筛选条件即可查看其他内容。')}</div><div class="wjwk-library-pages">${btn('archive-library-page','上一页','wjwk-secondary',data.page===0).replace('data-action="archive-library-page"','data-action="archive-library-page" data-direction="-1"')}${btn('archive-library-page','下一页','wjwk-secondary',data.page===data.pages-1).replace('data-action="archive-library-page"','data-action="archive-library-page" data-direction="1"')}</div>`;
+    node.innerHTML=branchHTML+`<div class="wjwk-library-summary" role="status"><span>共 ${data.total} 项</span><span>匹配 ${data.matched} 项</span><span>第 ${data.page+1} / ${data.pages} 页</span></div>${custom?this.customTableGrid(custom,data.rows,this.view.busy):'<div class="wjwk-archive-grid">'+(data.rows.map(r=>this.archiveCard(r,this.view.managementChat||[],this.view.busy,true)).join('')||empty('没有匹配档案。调整关键词或筛选条件即可查看其他内容。'))+'</div>'}<div class="wjwk-library-pages">${btn('archive-library-page','上一页','wjwk-secondary',data.page===0).replace('data-action="archive-library-page"','data-action="archive-library-page" data-direction="-1"')}${btn('archive-library-page','下一页','wjwk-secondary',data.page===data.pages-1).replace('data-action="archive-library-page"','data-action="archive-library-page" data-direction="1"')}</div>`;
   }
   hideAIActivity() {
     clearInterval(this.aiTick); clearTimeout(this.aiHide); clearTimeout(this.taishiSearchTimer);
@@ -588,8 +590,9 @@ export class WorkbenchUI {
     const recent=(state.transactions||[]).filter(t=>t.powerId===power.id&&['operation','story'].includes(t.type)).slice(-3).reverse();
     const recentHTML=recent.length?`<section class="wjwk-wuku-settlements"><header class="wjwk-section-heading"><h2>最近结算</h2><button type="button" data-action="tab" data-tab="receipts" class="wjwk-link">全部流水 →</button></header><div class="wjwk-settlement-list">${recent.map(t=>`<button type="button" class="wjwk-settlement-row" data-action="tab" data-tab="receipts"><span class="wjwk-settlement-main"><strong>${esc(t.label)}</strong><span class="wjwk-settlement-stages">${receiptStatus(state,t).stages.map(label=>`<span class="wjwk-chip">${esc(label)}</span>`).join('')}</span><span class="wjwk-settlement-change">${esc((t.changes||[]).slice(0,2).join('；').slice(0,180))}</span></span><span class="wjwk-settlement-side"><small>${esc(new Date(t.at).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}))}</small><span aria-hidden="true">→</span></span></button>`).join('')}</div></section>`:'';
     const tablesHTML = this.archiveTablesPanel(power, chat, blocked);
+    const customHTML = this.customTablesPanel(power,blocked||!power.active);
     return `<div class="wjwk-wuku-home">${pageHead}${actions}<div class="wjwk-home-automation">${this.automaticArchiveControls(power,blocked,mode)}</div><div class="wjwk-design-content"><div class="wjwk-design-primary">${recentHTML}
-    ${this.originalStatusbarPanel(power,blocked)}${tablesHTML}${this.healthPanel(power,chat,blocked)}${this.archiveUpdatePanel(power,chat,blocked)}${tablesHTML?'':this.currentOverviewPanel(power,chat,null,blocked)}
+    ${this.originalStatusbarPanel(power,blocked)}${tablesHTML}${customHTML}${this.healthPanel(power,chat,blocked)}${this.archiveUpdatePanel(power,chat,blocked)}${tablesHTML?'':this.currentOverviewPanel(power,chat,null,blocked)}
     <details class="wjwk-home-tools" data-legacy-management><summary>更多工具（记录框架、玩法说明、旧版记录）</summary>${frameworkLauncherHTML(power,blocked)}${guide?`<details class="wjwk-support-panel"><summary>玩法与能力说明</summary><div class="wjwk-ability-grid">${guide.abilities.map(a => `<article><strong>${esc(a.name)}</strong><p>${esc(a.description)}</p></article>`).join('')}</div></details>`:''}<div data-legacy-content></div></details></div>${designAside({power,pending,blocked,esc,btn,memory:state.archiveMemory,compactTools:true})}</div></div>`;
   }
   overviewCountLine(counts) {
@@ -652,9 +655,57 @@ export class WorkbenchUI {
     const power={id:entry.id,name:entry.name,primaryRules:entry.content,recordFrameworks:existing?.recordFrameworks};
     container.innerHTML=frameworkChoicesHTML(power,this.frameworkDrafts.get(entry.id));
   }
+  customTableGrid(table, rows, blocked=false) {
+    if(!rows.length)return empty('这张表还没有记录。');
+    const header=table.fields.map(f=>'<th scope="col">'+esc(f.label)+'</th>').join('');
+    const body=rows.map(row=>{
+      const cells=table.fields.map(f=>'<td data-label="'+esc(f.label)+'">'+esc(row.specific.fields[f.id]||'')+'</td>').join('');
+      return '<tr><td data-label="名称">'+btn('open-archive',esc(row.name),'wjwk-link',blocked,'data-id="'+esc(row.id)+'"')+'</td><td data-label="状态">'+esc(ARCHIVE_STATUS[row.status])+'</td>'+cells+'</tr>';
+    }).join('');
+    return '<div class="wjwk-custom-table-scroll"><table class="wjwk-subtable-preview wjwk-custom-table"><thead><tr><th scope="col">名称</th><th scope="col">状态</th>'+header+'</tr></thead><tbody>'+body+'</tbody></table></div>';
+  }
+  customTablesPanel(power,blocked) {
+    const tables=power.customTables||[];
+    const articles=tables.map(table=>{
+      const key=CUSTOM_TABLE_ADAPTER+'/'+table.id;
+      const records=archiveLibraryPage(power,{category:key});
+      const mode=table.mode==='ai'?'AI 整理与手填':'仅手填';
+      return '<article><h3>'+esc(table.label)+'</h3><small>'+mode+' · '+records.matched+' 条</small>'+
+        (table.description?'<p>'+esc(table.description)+'</p>':'')+this.customTableGrid(table,records.rows.slice(0,3),blocked)+
+        '<div class="wjwk-toolbar">'+btn('open-archive','添加一行','wjwk-secondary',blocked,'data-table-id="'+esc(table.id)+'"')+
+        btn('archive-library','打开表格','wjwk-link',false,'data-category="'+esc(key)+'"')+
+        btn('custom-table-open','表格设置','wjwk-link',blocked,'data-id="'+esc(table.id)+'"')+'</div></article>';
+    }).join('');
+    return '<section class="wjwk-long-term" aria-label="自定义表格"><header><h2>自定义表格</h2>'+
+      btn('custom-table-open','新建表格','wjwk-secondary',blocked||tables.length>=CUSTOM_TABLE_LIMIT)+
+      '</header><div class="wjwk-long-term-grid">'+articles+'</div></section>';
+  }
+  showCustomTableSettings(power,table) {
+    const columns=(table?.fields||[]).map(field=>'<fieldset class="wjwk-form-grid"><label>列名<input name="label:'+esc(field.id)+'" maxlength="60" value="'+esc(field.label)+'" required></label>'+
+      '<label>填写提示<input name="help:'+esc(field.id)+'" maxlength="300" value="'+esc(field.description)+'"></label></fieldset>').join('');
+    const existing=table?.fields.length||0;
+    this.dialog(power.name+' · '+(table?'表格设置':'新建表格'),
+      '<form><label>表名<input name="label" maxlength="60" required value="'+esc(table?.label||'')+'" placeholder="例如：商队货物"></label>'+
+      '<label>填写方式<select name="mode"><option value="manual"'+(table?.mode!=='ai'?' selected':'')+'>仅手填</option><option value="ai"'+(table?.mode==='ai'?' selected':'')+'>AI 整理与手填</option></select></label>'+
+      '<p class="wjwk-muted">选择 AI 后，在整理剧情时填入有正文依据的内容。任何表都能手动加行。</p>'+
+      '<label>这张表记录什么<textarea name="description" rows="2" maxlength="800" placeholder="例如：只记录已经装车的货物">'+esc(table?.description||'')+'</textarea></label>'+
+      columns+(existing<CUSTOM_COLUMN_LIMIT?'<label>添加列<textarea name="newColumns" maxlength="4500" rows="4" '+(!existing?'required':'')+' placeholder="货物数量 | 写实际数量和单位&#10;目的地"></textarea></label><small>每行一列，用 | 隔开列名和可选的填写提示。最多 '+CUSTOM_COLUMN_LIMIT+' 列。</small>':'')+
+      '<div class="wjwk-toolbar">'+btn('custom-table-save','保存表格','wjwk-primary')+'</div></form>');
+  }
+  showCustomTableRow(table,row) {
+    const cells=table.fields.map(f=>'<label>'+esc(f.label)+'<textarea name="specific:'+esc(f.id)+'" maxlength="4000" rows="2">'+esc(row?.specific?.fields[f.id]||'')+'</textarea></label>').join('');
+    const statuses=Object.entries(ARCHIVE_STATUS).map(([id,label])=>'<option value="'+id+'"'+((row?.status||'active')===id?' selected':'')+'>'+esc(label)+'</option>').join('');
+    this.dialog(table.label+' · '+(row?'编辑记录':'添加一行'),
+      btn('archive-library','返回表格','wjwk-link',false,'data-category="'+esc(CUSTOM_TABLE_ADAPTER+'/'+table.id)+'"')+
+      '<form><input type="hidden" name="type" value="record"><label>名称<input name="name" maxlength="200" required value="'+esc(row?.name||'')+'"></label>'+
+      '<label>状态<select name="status">'+statuses+'</select></label>'+cells+
+      '<label>备注或来源<input name="note" maxlength="600" value="'+esc(row?.source?.note||'')+'"></label>'+btn('save-archive','保存记录','wjwk-primary')+'</form>');
+  }
   archiveTablesPanel(power,chat,blocked=false) {
-    const spec=archiveTables(power);if(!spec?.tables.length)return '';
-    const groups=spec.tables.map(t=>{
+    const shown=archiveTables(power),tables=shown?.tables.filter(t=>t.adapter!==CUSTOM_TABLE_ADAPTER);
+    if(!tables?.length)return '';
+    const spec={...shown,tables};
+    const groups=tables.map(t=>{
       const rows=Object.values(power.archives||{}).filter(r=>r.specific?.adapterId===spec.adapter&&r.specific.recordId===t.id),valid=rows.filter(r=>archiveCurrent(r,chat));
       const preview=[...rows].sort((a,b)=>Number(!archiveCurrent(a,chat))-Number(!archiveCurrent(b,chat))||Number(a.status==='ended')-Number(b.status==='ended')||(b.updatedAt||0)-(a.updatedAt||0)).slice(0,3);
       const facts=r=>t.fields.filter(f=>r.specific.fields[f.id]).slice(0,2).map(f=>`<span><b>${esc(f.label)}：</b>${esc(String(r.specific.fields[f.id]).slice(0,180))}${String(r.specific.fields[f.id]).length>180?'…':''}</span>`).join('')||esc('详情尚未填写');
