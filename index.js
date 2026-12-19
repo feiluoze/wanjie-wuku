@@ -91,6 +91,51 @@ export class WukuApp {
     const flag = `${MODULE_ID}_instance`;
     if (globalThis[flag] === this) delete globalThis[flag];
   }
+  clearStoryWatch() {
+    clearInterval(this.storyWatch?.timer);
+    this.storyWatch = null;
+  }
+  storyControlsBusy() {
+    return Boolean(globalThis.document?.getElementById?.('mes_stop')?.getClientRects?.().length);
+  }
+  watchStory(type) {
+    this.clearStoryWatch();
+    const ctx = getContext(), chat = ctx.chat;
+    const w = this.storyWatch = {
+      type, key: scope(ctx).key, last: chat.at(-1)?.mes, changed: Date.now(),
+      index: chat.length - Number(type !== 'normal' && !chat.at(-1)?.is_user),
+      sawStop: this.storyControlsBusy()
+    };
+    w.timer = setInterval(() => this.checkStory(w), 2000);
+    w.timer.unref?.();
+  }
+  checkStory(w) {
+    if (w !== this.storyWatch) return;
+    const ctx = getContext();
+    if (!this.mainBusy || this.destroyed || !ctx?.chatMetadata || !(ctx.chatId ?? ctx.getCurrentChatId?.()) || w.key !== scope(ctx).key) return this.clearStoryWatch();
+    const active = this.storyControlsBusy(), last = ctx.chat.at(-1);
+    w.sawStop ||= active;
+    if (last?.mes !== w.last) { w.last = last?.mes; w.changed = Date.now(); }
+    const idle = Date.now() - w.changed;
+    if (idle < 6000) return;
+    if (w.rendered === ctx.chat.length-1 && last?.mes && last.mes !== '...' && !last.is_user && !last.is_system &&
+        (last.gen_finished || !active && w.sawStop)) {
+      this.endStory().catch(e => this.notice(e.message,true));
+    } else if (!active && w.sawStop && idle >= 20000) {
+      this.releaseStory().catch(e => this.notice(e.message,true));
+    }
+  }
+  async releaseStory() {
+    if (!this.mainBusy) return;
+    this.clearStoryWatch();
+    this.mainBusy = false;
+    this.finishMemoryRequest('stopped');
+    this.creationAttempt = this.terminalAttempt = this.memoryAttempt = this.continuation = null;
+    this.narrativeLaunching = false;
+    try { await this.stopNarrative('已解除等待，行动仍待承接'); }
+    finally { this.refresh(); }
+    this.notice('武库已解除等待，其他插件继续运行。');
+  }
   attachChatHooks() {
     if (this.destroyed) return;
     this.detachChatHooks();
@@ -105,8 +150,14 @@ export class WukuApp {
     // paths may never emit ENDED; AFTER_COMMANDS means real generation began.
     const generationStart = types.GENERATION_AFTER_COMMANDS ? 'GENERATION_AFTER_COMMANDS' : 'GENERATION_STARTED';
     listen(generationStart, async (type, _options, dryRun) => {
-      if (dryRun) return; this.narrativeGenerationType = type; this.beginArchiveMemory(type); this.beginTerminal(type); this.beginCreation(type);
-      if (type === 'quiet') return;
+      if (dryRun) return;
+      if (!['normal','continue','swipe','regenerate'].includes(type)) {
+        if (this.storyWatch) this.storyWatch.background = true;
+        this.narrativeGenerationType = this.memoryGenerationType = 'quiet';
+        return;
+      }
+      this.narrativeGenerationType = type; this.beginArchiveMemory(type); this.beginTerminal(type); this.beginCreation(type);
+      this.watchStory(type);
       if (type === 'continue') {
         const snapshot = this.contextSnapshot(), index = snapshot.ctx.chat.length - 1, floor = snapshot.ctx.chat[index];
         if (floor && !snapshot.state.roleWrites?.some(w => w.status === 'pending')) this.continuation ||= { chatKey: snapshot.chatKey, stateId: snapshot.state.id, hashes: snapshot.hashes, index, floor, before: clone({ mes: floor.mes ?? floor.content ?? '', name: floor.name || '', is_user: Boolean(floor.is_user), is_system: Boolean(floor.is_system), swipe_id: floor.swipe_id ?? 0 }) };
@@ -114,11 +165,39 @@ export class WukuApp {
       }
       this.mainBusy = true; await this.beginNarrative(type); this.refresh();
     });
-    listen('GENERATION_STOPPED', async () => { this.finishMemoryRequest('stopped'); this.creationAttempt=null; this.terminalAttempt = null; this.memoryAttempt = null; this.mainBusy = false; if (this.continuation) this.continuation.ready = true; await this.stopNarrative(); await this.cleanupStoryRecords().catch(e=>this.notice(`旧分支清理未提交：${e.message}`,true)); this.refresh(); this.scheduleRoleRead(); });
-    listen('GENERATION_ENDED', async () => { this.finishMemoryRequest('ended'); if(this.creationAttempt)this.creationAttempt.ended=true; this.mainBusy = false; await this.completeCreation(); if(this.terminalAttempt){this.terminalAttempt.ended=true;await this.completeTerminal();} if (this.memoryAttempt && this.memoryGenerationType !== 'quiet') { this.memoryAttempt.ended = true; if (this.memoryAttempt.plan?.packet) await this.completeArchiveMemory().catch(e => this.notice(`本轮正文记忆发送记录未保存：${e.message}`, true)); else this.completeArchiveMemory().catch(e => this.notice(`本轮正文记忆发送记录未保存：${e.message}`, true)); } if (this.narrativeAttempt) { this.narrativeAttempt.ended = true; await this.completeNarrative(); } await this.cleanupStoryRecords().catch(e=>this.notice(`旧分支清理未提交：${e.message}`,true)); this.refresh(); this.scheduleRoleRead(); this.schedulePlayerReview(this.narrativeGenerationType); if (this.settings.autoSync && this.settings.mode !== 'off') this.scheduleSync(); });
+    const finishStory = () => {
+      if (!this.mainBusy) return;
+      const w = this.storyWatch;
+      if (w?.background && this.storyControlsBusy() && (w.rendered == null || !getContext().chat[w.rendered]?.gen_finished)) {
+        w.background = false;
+        this.narrativeGenerationType = this.memoryGenerationType = w.type;
+        return;
+      }
+      if (w) this.narrativeGenerationType = this.memoryGenerationType = w.type;
+      this.clearStoryWatch();
+      return true;
+    };
+    const stopStory = async () => {
+      if (!finishStory()) return;
+      this.finishMemoryRequest('stopped'); this.creationAttempt=null; this.terminalAttempt = null; this.memoryAttempt = null; this.mainBusy = false; if (this.continuation) this.continuation.ready = true; await this.stopNarrative(); await this.cleanupStoryRecords().catch(e=>this.notice(`旧分支清理未提交：${e.message}`,true)); this.refresh(); this.scheduleRoleRead();
+    };
+
+    listen('GENERATION_STOPPED', stopStory);
+    const endStory = async () => {
+      if (!finishStory()) return;
+      this.finishMemoryRequest('ended'); if(this.creationAttempt)this.creationAttempt.ended=true; this.mainBusy = false; await this.completeCreation(); if(this.terminalAttempt){this.terminalAttempt.ended=true;await this.completeTerminal();} if (this.memoryAttempt && this.memoryGenerationType !== 'quiet') { this.memoryAttempt.ended = true; if (this.memoryAttempt.plan?.packet) await this.completeArchiveMemory().catch(e => this.notice(`本轮正文记忆发送记录未保存：${e.message}`, true)); else this.completeArchiveMemory().catch(e => this.notice(`本轮正文记忆发送记录未保存：${e.message}`, true)); } if (this.narrativeAttempt) { this.narrativeAttempt.ended = true; await this.completeNarrative(); } await this.cleanupStoryRecords().catch(e=>this.notice(`旧分支清理未提交：${e.message}`,true)); this.refresh(); this.scheduleRoleRead(); this.schedulePlayerReview(this.narrativeGenerationType); if (this.settings.autoSync && this.settings.mode !== 'off') this.scheduleSync();
+    };
+    this.endStory = endStory;
+    listen('GENERATION_ENDED', endStory);
     for (const name of ['MESSAGE_EDITED', 'MESSAGE_DELETED', 'MESSAGE_SWIPED']) listen(name, async () => { this.continuation = null; await this.cleanupStoryRecords().catch(e=>this.notice(`旧分支清理未提交：${e.message}`,true)); this.refresh(); this.scheduleRoleRead(); });
     listen('MESSAGE_RECEIVED', () => { this.refresh(); this.scheduleRoleRead(); });
-    listen('CHARACTER_MESSAGE_RENDERED', async (index, type) => { if(this.creationAttempt&&(!type||type===this.creationAttempt.type)){this.creationAttempt.rendered=Number(index);await this.completeCreation();} if(this.terminalAttempt&&(!type||type===this.terminalAttempt.type)){this.terminalAttempt.rendered=Number(index);await this.completeTerminal();} if (this.memoryAttempt && (!type || type === this.memoryAttempt.type)) { this.memoryAttempt.rendered = Number(index); if (this.memoryAttempt.plan?.packet) await this.completeArchiveMemory().catch(e => this.notice(`本轮正文记忆发送记录未保存：${e.message}`, true)); else this.completeArchiveMemory().catch(e => this.notice(`本轮正文记忆发送记录未保存：${e.message}`, true)); } if (this.continuation?.index === Number(index) && (type === 'continue' || !type && !this.mainBusy)) this.continuation.ready = true; if (this.narrativeAttempt && (!type || ['normal', 'continue', 'regenerate', 'swipe'].includes(type))) { this.narrativeAttempt.rendered = Number(index); await this.completeNarrative(); } await this.cleanupStoryRecords().catch(e=>this.notice(`旧分支清理未提交：${e.message}`,true)); this.refresh(); this.scheduleRoleRead(); this.schedulePlayerReview(type); });
+    listen('CHARACTER_MESSAGE_RENDERED', async (index, type) => {
+      const w = this.storyWatch;
+      if (w && (!type || type === w.type) && Number(index) >= w.index) {
+        w.rendered = Number(index);
+        w.changed = Date.now();
+      }
+      if(this.creationAttempt&&(!type||type===this.creationAttempt.type)){this.creationAttempt.rendered=Number(index);await this.completeCreation();} if(this.terminalAttempt&&(!type||type===this.terminalAttempt.type)){this.terminalAttempt.rendered=Number(index);await this.completeTerminal();} if (this.memoryAttempt && (!type || type === this.memoryAttempt.type)) { this.memoryAttempt.rendered = Number(index); if (this.memoryAttempt.plan?.packet) await this.completeArchiveMemory().catch(e => this.notice(`本轮正文记忆发送记录未保存：${e.message}`, true)); else this.completeArchiveMemory().catch(e => this.notice(`本轮正文记忆发送记录未保存：${e.message}`, true)); } if (this.continuation?.index === Number(index) && (type === 'continue' || !type && !this.mainBusy)) this.continuation.ready = true; if (this.narrativeAttempt && (!type || ['normal', 'continue', 'regenerate', 'swipe'].includes(type))) { this.narrativeAttempt.rendered = Number(index); await this.completeNarrative(); } await this.cleanupStoryRecords().catch(e=>this.notice(`旧分支清理未提交：${e.message}`,true)); this.refresh(); this.scheduleRoleRead(); this.schedulePlayerReview(type); });
   }
   contextSnapshot() { const ctx = getContext(); return { ctx, state: this.store.read(), hashes: chatHashes(ctx.chat), chatKey: scope(ctx).key }; }
   names(ctx = getContext()) { return { user: ctx?.name1 || '{{user}}', character: ctx?.name2 || '{{char}}' }; }
@@ -159,17 +238,17 @@ export class WukuApp {
         roleManagement = { roots: state.roleLink.roots.map(path => ({ path, value: at(role.stat, path) })), error: '' };
       } catch (e) { roleManagement = { roots: [], error: e.message }; }
     }
-    this.ui.render({ noChat, chatKey: snapshot?.chatKey, memoryDiagnostic: snapshot ? this.memoryDiagnostics(snapshot) : null, manualStoryBusy: this.busy || this.mainBusy || this.committing || Boolean(this.narrativeLaunching), roleManagement, managementChat: snapshot?.ctx.chat || [], archiveAutoStatus: this.archiveAutoStatus || {}, pendingArchiveReview: this.pendingArchiveReview, state, power, selected: this.selected, operations, busy: this.busy || this.mainBusy || this.committing || this.narrativeLaunching || Boolean(this.continuation), querying: this.busy, committing: this.committing, continuing: Boolean(this.continuation), settings: this.settings, save: this.store.lastSave?.chatKey === snapshot?.chatKey ? this.store.lastSave : null, historyMismatch: mismatch, bridge: this.bridgeAvailable(), sceneCandidates: state && this.sceneCandidates && this.sceneCandidates.powerId === power?.id && this.sceneCandidates.revision === state?.revision && this.sceneCandidates.contextHash === contextHash ? this.sceneCandidates.actions : [], error, roleError: this.roleError });
+    this.ui.render({ storyWaiting: this.mainBusy, noChat, chatKey: snapshot?.chatKey, memoryDiagnostic: snapshot ? this.memoryDiagnostics(snapshot) : null, manualStoryBusy: this.busy || this.mainBusy || this.committing || Boolean(this.narrativeLaunching), roleManagement, managementChat: snapshot?.ctx.chat || [], archiveAutoStatus: this.archiveAutoStatus || {}, pendingArchiveReview: this.pendingArchiveReview, state, power, selected: this.selected, operations, busy: this.busy || this.mainBusy || this.committing || this.narrativeLaunching || Boolean(this.continuation), querying: this.busy, committing: this.committing, continuing: Boolean(this.continuation), settings: this.settings, save: this.store.lastSave?.chatKey === snapshot?.chatKey ? this.store.lastSave : null, historyMismatch: mismatch, bridge: this.bridgeAvailable(), sceneCandidates: state && this.sceneCandidates && this.sceneCandidates.powerId === power?.id && this.sceneCandidates.revision === state?.revision && this.sceneCandidates.contextHash === contextHash ? this.sceneCandidates.actions : [], error, roleError: this.roleError });
     if (!state) { clearTimeout(this.roleTimer); return; }
     this.resumePlayerReview();
     if (this.roleReadPending && !this.busy && !this.mainBusy && !this.committing) this.scheduleRoleRead();
   }
   notice(message, error = false) { if (this.destroyed) return; this.ui.setNotice(message, error); if (error) this.aiActivity?.problem(message); }
-  ensureStable({ model = false } = {}) {
+  ensureStable({ model = false, manualRow = false } = {}) {
     assert(!this.destroyed, '插件实例已释放');
     const snapshot = this.contextSnapshot();
     assert(!this.committing, '正在提交账目，请稍候');
-    assert(!this.mainBusy, '主叙事正在生成，请等它结束后再操作');
+    assert(manualRow || !this.mainBusy, '主叙事正在生成，请等它结束后再操作');
     assert(!this.continuation, '正在承接续写，请稍候');
 
     assert(!(snapshot.state.roleWrites || []).some(w => w.status === 'pending'), '有一笔角色写回待完成，请先重试该笔写回或在角色接入页解除接入');
@@ -189,7 +268,7 @@ export class WukuApp {
       'logTask', 'referenceDraft', 'referenceLast', 'archiveToolRequest', 'archiveToolDraft', 'workflowDraft', 'creationAttempt', 'creationDraft', 'creationRequest', 'taishiDraft', 'taishiControlDraft', 'taishiWorkflowDraft', 'taishiPeopleDraft', 'taishiEvolutionDraft', 'taishiBuildDraft', 'outboxCapture',
       'terminalAttempt', 'terminalDraft', 'terminalRequest', 'selected',
     ]) if (name in this) this[name] = null;
-    this.mainBusy = false; this.roleReadPending = false; this.roleError = '';
+    this.clearStoryWatch(); this.mainBusy = false; this.roleReadPending = false; this.roleError = '';
     this.archiveAutoStatus = {}; this.plans = [];
     this.ui?.closeDialog();
   }
@@ -625,6 +704,9 @@ export class WukuApp {
     if (['save-baseline', 'save-balances', 'register', 'toggle-power', 'delete-power', 'confirm-delete-power', 'confirm-rebase'].includes(name)) assert(!(this.store.read().roleWrites || []).some(w => w.status === 'pending'), '请先处理待完成的角色写回，再修改武库事实');
     const snapshot = () => this.contextSnapshot(), power = () => this.store.read().powers[this.powerId];
     switch (name) {
+      case 'release-story':
+        if (this.mainBusy && globalThis.confirm('确认正文已经停止输出？解除等待不会停止酒馆或其他插件，也不会结算行动。')) return this.releaseStory();
+        return;
       case 'prompt-presets': return this.openPromptPresets();
       case 'prompt-preset-import': return this.importUserPromptPreset(data.file);
       case 'prompt-preset-installed': return this.importInstalledPromptPreset(data.values?.installedPreset);
@@ -893,7 +975,7 @@ export class WukuApp {
         this.settings=next;this.ui.applyTheme();this.ui.closeDialog();this.refresh();return;
       }
       case 'apply-api-profile': {
-        assert(!this.busy && !this.mainBusy && !this.committing,'请等待当前任务结束再切换连接');
+        assert(!this.busy && !this.committing,'请等待当前任务结束再切换连接');
         this.cancel();this.modelListController?.abort();applyConnectionProfile(data.id);
         this.settings=getSettings();this.apiKey=getApiKey();this.pendingSync=null;this.plans=[];
         this.refresh();return this.action('settings',{});
@@ -905,7 +987,7 @@ export class WukuApp {
       }
       case 'save-api-profile':
       case 'save-settings': {
-        assert(!this.busy && !this.mainBusy && !this.committing,'请等待当前任务结束再保存连接');
+        assert(!this.busy && !this.committing,'请等待当前任务结束再保存连接');
         const v=data.values, next={...connectionValues(v,this.settings),autoSync:Boolean(v.autoSync)};
         if(next.mode==='custom')endpoints(next.baseUrl);
         const key=connectionKey(v,this.apiKey);

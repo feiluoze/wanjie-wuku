@@ -124,14 +124,14 @@ export const narrativeMethods = {
     if (String(draft || '').trim()) { this.notice('行动已保留。输入框有草稿，请发送该条消息来承接，或清空草稿后点“展开待承接行动”。'); return; }
     assert(ctx.onlineStatus !== 'no_connection', '酒馆主模型尚未连接，行动已保留，可连接后重试');
     const launch = { chatKey: scope(ctx).key, stateId: state.id };
-    const sameChat = () => scope(getContext()).key === launch.chatKey && this.store.read().id === launch.stateId;
+    const sameChat = () => this.narrativeLaunching === launch && scope(getContext()).key === launch.chatKey && this.store.read().id === launch.stateId;
     this.narrativeLaunching = launch; this.refresh();
     try {
       await ctx.generate('normal', { automatic_trigger: true, quiet_prompt: '承接玩家已确认的万界武库行动，按行动数据展开下一段正文。', quietToLoud: true, skipWIAN: false });
       if (sameChat() && this.narrativeAttempt) { this.narrativeAttempt.ended = true; await this.completeNarrative(); }
       if (sameChat() && this.narrativeAttempt) await this.stopNarrative('本次未得到已完成且已注入行动的正文，请重试承接');
     } catch (error) { if (sameChat()) { await this.stopNarrative(`生成未完成：${error.message}`); this.notice(`账目已保存，剧情仍待承接：${error.message}`, true); } }
-    finally { if (this.narrativeLaunching === launch) this.narrativeLaunching = false; if (sameChat()) this.mainBusy = false; this.refresh(); this.scheduleRoleRead(); }
+    finally { if (sameChat()) this.mainBusy = false; if (this.narrativeLaunching === launch) this.narrativeLaunching = false; this.refresh(); this.scheduleRoleRead(); }
   },
   async reviewStory(id) {
     const snapshot = this.ensureStable({ model: true }), action = snapshot.state.narrativeActions?.find(a => a.id === id);

@@ -134,3 +134,34 @@ test('delete blocks pending role writes and generation', async () => {
   f.state.roleWrites=[{id:'pending',status:'pending',patches:[],changes:[],afterStatHash:'hash',linkVersion:'version',capture:{}}];
   await strict.rejects(f.app.action('delete-power',{}),/待完成的角色写回/); strict.ok(f.app.store.read().powers[f.p.id]);
 });
+
+test('background jobs, missing end and manual release stay separate from settlement', async () => {
+  const {app,ctx}=setup(), handlers=new Map();
+  ctx.eventTypes=Object.fromEntries(['GENERATION_STARTED','GENERATION_ENDED','CHARACTER_MESSAGE_RENDERED'].map(n=>[n,n]));
+  ctx.eventSource={on:(n,fn)=>handlers.set(n,fn)};
+  let active=true, cleaned=0;
+  app.storyControlsBusy=()=>active;
+  app.scheduleRoleRead=()=>{};
+  app.cleanupStoryRecords=async()=>{cleaned++};
+  app.attachChatHooks();
+  const start=handlers.get('GENERATION_STARTED'), end=handlers.get('GENERATION_ENDED');
+  await start('image'); await end();
+  strict.equal(app.mainBusy,false);
+  await start('normal'); await start('quiet'); await end();
+  strict.equal(app.mainBusy,true);
+  const old=app.storyWatch;
+  old.changed=0; app.checkStory(old);
+  strict.equal(app.mainBusy,true);
+  active=false; app.checkStory(old);
+  strict.equal(app.mainBusy,false);
+  await end(); strict.equal(cleaned,0);
+  await start('normal');
+  app.checkStory(old); strict.equal(app.mainBusy,true);
+  ctx.chat.push({mes:'完成的正文',gen_finished:Date.now()});
+  await handlers.get('CHARACTER_MESSAGE_RENDERED')(1,'normal');
+  const watch=app.storyWatch;
+  app.checkStory(watch); watch.changed=0; app.checkStory(watch);
+  strict.equal(app.mainBusy,false);
+  await start('normal'); await app.releaseStory();
+  strict.equal(app.ui.view.storyWaiting,false);
+});
