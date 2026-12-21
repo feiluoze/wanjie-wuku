@@ -1,3 +1,4 @@
+import { ChatBackups } from './chat-backups.js';
 import {validateCustomTables} from './custom-tables.js';
 import { GENERATION_DEFAULTS, upgradeTimeoutDefaults } from './preferences.js';
 import {emptyPromptLibrary,validatePromptLibrary} from './prompt-presets.js';
@@ -46,7 +47,7 @@ export function scope(ctx) {
   return { key: `user:${hash(account(ctx))}|${owner}|${chatId}`, chatId: String(chatId), owner, character, groupId: ctx.groupId };
 }
 // Official accountStorage is an in-memory map plus debounced settings save.
-// Only native localStorage is an immediate checkpoint; never substitute it here.
+// Keep preferences and the fallback copy separate from host accountStorage.
 function storage() { try { return globalThis.localStorage; } catch { return null; } }
 function savedSettings(ctx) {
   const settings = ctx?.extensionSettings || globalThis.extension_settings || {};
@@ -191,8 +192,41 @@ export async function verifyReceiptSaved(capture, target, id, { context = getCon
   return true;
 }
 export class ChatStore {
-  constructor({ context = getContext, fetchImpl = globalThis.fetch, lockManager = globalThis.navigator?.locks, storageImpl = storage() } = {}) {
+  constructor({ context = getContext, fetchImpl = globalThis.fetch, lockManager = globalThis.navigator?.locks, storageImpl = storage(), database = undefined } = {}) {
+    if (database === undefined) {
+      try { database = globalThis.indexedDB; } catch { database = null; }
+    }
+    this.backups = database ? new ChatBackups(database) : null;
     this.context = context; this.fetchImpl = fetchImpl; this.lockManager = lockManager; this.storageImpl = storageImpl; this.queue = Promise.resolve(); this.lastSave = null; this.listeners = new Set(); this.pendingSaves = new Map(); this.conflictedSaves = new Set(); this.onPersistence = () => {};
+  }
+  async loadBackup() {
+    if (!this.backups) return;
+    const ctx = this.context();
+    let key;
+    try { key = scope(ctx).key; } catch { return; }
+    let row;
+    try { row = await this.backups.read(key); }
+    catch { this.databaseUnavailable = true; return; }
+    this.databaseUnavailable = false;
+    if (!row || this.pendingSaves.has(key)) return;
+    const current = this.context();
+    if (!current?.chatMetadata || scope(current).key !== key) return;
+    const host = current.chatMetadata.extensions?.[MODULE_ID];
+    if (!host || row.state.writeVersion > host.writeVersion) {
+      current.chatMetadata.extensions ||= {};
+      current.chatMetadata.extensions[MODULE_ID] = validateState(row.state);
+    }
+  }
+  async migrateBackups() {
+    if (!this.backups) return;
+    try { await this.backups.migrate(this.storageImpl,scope(this.context()).key); }
+    catch { /* The original copy stays readable until migration succeeds. */ }
+  }
+  async backupUsage(clean = false) {
+    const key = scope(this.context()).key;
+    if (!this.backups) return null;
+    const stats = await this.backups.usage(key, clean, new Set(this.pendingSaves.keys()));
+    return { ...stats, fallback: this.databaseUnavailable };
   }
   backupKey(captured) { return `${MODULE_ID}:chat:${captured.key}`; }
   read() {
@@ -217,8 +251,17 @@ export class ChatStore {
   async persist(state, {retry = false} = {}) {
     const ctx = this.context(), captured = scope(ctx);
     const report = data => { try { this.onPersistence({ chatKey: captured.key, ...data }); } catch { /* Diagnostics cannot prevent saving. */ } };
-    let local = false, storageError = '';
-    try {
+    let local = false, storageError = '', indexed = false;
+    if (this.backups) {
+      let stored;
+      try { stored = await this.backups.put(captured.key,state); }
+      catch { this.databaseUnavailable = true; }
+      assert(stored !== false, '本机已有其他版本的档案，请重新打开聊天后再操作');
+      indexed = local = stored === true;
+      if (indexed) this.databaseUnavailable = false;
+      assert(scope(this.context()).key === captured.key, '聊天已切换，已停止写入酒馆');
+    }
+    if (!local) try {
       if (!this.storageImpl?.setItem) throw Object.assign(new Error(), { name: 'StorageUnavailable' });
       this.storageImpl.setItem(this.backupKey(captured), JSON.stringify({ chatKey: captured.key, state })); local = true;
     } catch (error) {
@@ -229,6 +272,11 @@ export class ChatStore {
       const note = `浏览器${storageError}，当前环境也没有酒馆保存接口；本次操作未提交`;
       this.lastSave = { verified: false, local, note, at: Date.now(), chatKey: captured.key };
       report({ local, storageError, server: '接口不可用', verified: false }); throw new Error(note);
+    }
+    if (indexed) {
+      const current = this.context();
+      current.chatMetadata.extensions ||= {};
+      current.chatMetadata.extensions[MODULE_ID] = clone(state);
     }
     this.lastSave = { verified: false, local, saving: true, note: local ? '已提交本机账本，正在核对酒馆保存…' : '本机备份不可用，正在尝试酒馆保存…', at: Date.now(), chatKey: captured.key };
     if (local) for (const listener of this.listeners) { try { listener(); } catch { /* Preserve the committed checkpoint. */ } }
@@ -309,8 +357,9 @@ export class ChatStore {
         this.conflictedSaves.delete(captured.key);
       }
     }
+    if (verified && indexed) await this.backups.confirm(captured.key,state).catch(() => {});
     const note = conflict ? '酒馆档案与本次保存冲突，请先导出完整备份。' : verified ? (local ? '已保存，并核对酒馆落盘' : `已保存到酒馆并核对成功；浏览器${storageError}，本机备份暂不可用`) : local ? '已保存本机备份；酒馆落盘未核实，可稍后重试保存' : `浏览器${storageError}，酒馆保存也未确认；档案暂留本页，请重试酒馆保存或导出档案，刷新前请先处理`;
-    this.lastSave = { verified, local, storageError, server, verification, conflict, blocked: conflict || !local && !verified, note, at: Date.now(), chatKey: captured.key };
+    this.lastSave = { verified, local, indexed, storageError, server, verification, conflict, blocked: conflict || !local && !verified, note, at: Date.now(), chatKey: captured.key };
     if (!local || !verified) report({ local, storageError, server, verified, verification });
     if (!local && !verified) {
       this.pendingSaves.set(captured.key, clone(state));
@@ -323,6 +372,7 @@ export class ChatStore {
   retrySave() {
     const identity = scope(this.context()).key;
     const work = async () => {
+      if (this.backups) await this.loadBackup();
       assert(scope(this.context()).key === identity, '聊天已切换，保存已取消');
       const result = await this.persist(this.read(), {retry:true});
       for (const listener of this.listeners) { try { listener(); } catch { /* Save is already complete. */ } }
@@ -334,6 +384,7 @@ export class ChatStore {
   transact(mutator, { captured = null, facts = true } = {}) {
     const identity = scope(this.context()).key;
     const work = async () => {
+      if (this.backups) await this.loadBackup();
       assert(scope(this.context()).key === identity, '聊天已切换，操作已取消');
       assert(!this.pendingSaves.has(identity), '上一笔档案尚未确认保存，请先重试酒馆保存或导出档案');
       const before = this.read(); if (captured) this.assertCapture(captured, before);

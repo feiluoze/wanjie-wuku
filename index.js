@@ -67,6 +67,8 @@ export class WukuApp {
     assert(!this.destroyed, '已释放的实例不能重新启动，请创建新实例');
     assert(!document.getElementById('wjwk-root'), '操作台已经存在');
     try {
+      await this.store.loadBackup();
+      this.store.migrateBackups();
       this.ui = new WorkbenchUI({ action: (name, data) => this.action(name, data), settings: () => this.settings });
       this.bridge = installInjection({ store: this.store, injectionChat:()=>this.memoryContextChat(), onRequest: evidence => { this.observeMemoryRequest(evidence); this.observeCreationRequest(evidence); this.observeTerminalRequest(evidence); }, onStatus: message => { this.bridgeStatus = message; }, extraInjection: state => this.roleInjection(state) + this.narrativeInjection(state) + this.memoryInjection(state) + this.terminalInjection(state) + this.creationInjection(state) });
       this.storeListener = () => this.refresh(); this.store.listeners.add(this.storeListener);
@@ -145,7 +147,7 @@ export class WukuApp {
       const event = types[name], guarded = (...args) => { if (!this.destroyed) return handler(...args); };
       source.on(event, guarded); this.chatHooks.push(() => source.removeListener?.(event, guarded));
     };
-    listen('CHAT_CHANGED', () => { this.refresh({ chatChanged: true }); if (!this.currentKey) return; this.prepareResources().then(() => this.scheduleRoleRead()).catch(error => this.notice(error.message, true)); });
+    listen('CHAT_CHANGED', async () => { if (this.store.backups) await this.store.loadBackup(); if(this.destroyed)return; this.store.migrateBackups?.(); this.refresh({ chatChanged: true }); if (!this.currentKey) return; this.prepareResources().then(() => this.scheduleRoleRead()).catch(error => this.notice(error.message, true)); });
     // ST emits STARTED even when a slash command consumes the input. Those
     // paths may never emit ENDED; AFTER_COMMANDS means real generation began.
     const generationStart = types.GENERATION_AFTER_COMMANDS ? 'GENERATION_AFTER_COMMANDS' : 'GENERATION_STARTED';
@@ -1138,6 +1140,17 @@ export class WukuApp {
       case 'export': {
         const s = snapshot(),scope=this.ui.space||'wuku',payload=name==='export-all'?{format:'wjwk-backup',version:VERSION,exportedAt:new Date().toISOString(),chatKey:s.chatKey,state:s.state}:exportModule(s.state,scope); const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
         const url = URL.createObjectURL(blob), link = document.createElement('a'); link.href = url; link.download = `${name==='export-all'?'完整聊天':MODULE_NAMES[scope]}-档案-${new Date().toISOString().replace(/[:.]/g, '-')}.json`; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000); return;
+      }
+      case 'backup-storage':
+      case 'backup-clean': {
+        const clean = name === 'backup-clean';
+        if (clean && !globalThis.confirm('删除当前账号下其他聊天已核实保存的本机副本？酒馆中的档案、当前聊天和未确认的备份会保留。')) return;
+        const key = scope(getContext()).key;
+        let stats;
+        try { stats = await this.store.backupUsage(clean); }
+        catch { return this.notice('无法打开本机备份库，暂时无法查看或清理。',true); }
+        if (scope(getContext()).key === key) this.ui.showBackupStorage(stats);
+        return;
       }
       case 'backup': return this.ui.showBackup();
       case 'import-backup': assert(data.file.size <= 32 * 1024 * 1024, '备份文件超过32MB'); { const raw = JSON.parse(await data.file.text()); assert(['wjwk-backup','wjwk-module-backup'].includes(raw.format), '这不是武库导出的备份'); this.restoreModule=raw.format==='wjwk-module-backup'?validateModuleBackup(raw).module:null; this.restoreCandidate = validateState(clone(raw.state)); {const captured=snapshot();this.restoreCapture={chatKey:captured.chatKey,stateId:captured.state.id,revision:captured.state.revision};} for (const p of Object.values(this.restoreCandidate.powers)) { upgradeBuiltinPower(p); upgradeResources(p, this.settings.catalog); } return this.ui.showRestorePreview(this.restoreCandidate,this.restoreModule); }

@@ -217,7 +217,11 @@ export const archiveMemoryMethods = {
       if(!config||next.id!==a.stateId||!archiveContextCurrent({source:{type:'story',anchor}},chat))return false;
       for (const c of a.plan.included) if (c.mode === 'next' && config.selections[c.id]?.token === c.token) delete config.selections[c.id];
       if(observed?.status==='matched'){
-        config.feedback=[...(config.feedback||[]).filter(d=>archiveContextCurrent({source:{type:'story',anchor:d.anchor}},chat)),...a.plan.included.filter(c=>c.feedback).map(c=>({...c.feedback,anchor}))].slice(-64);
+        const recent = a.plan.included.filter(c=>c.feedback).map(c=>({...c.feedback,anchor}));
+        const kept = (config.feedback||[]).filter(d =>
+          !recent.some(r => r.id === d.id && r.signature === d.signature && r.anchor.index === d.anchor.index) &&
+          archiveContextCurrent({source:{type:'story',anchor:d.anchor}},chat));
+        config.feedback = [...kept,...recent].slice(-64);
       }
       if(!config.last||config.last.at<=at)config.last={packet:text(a.plan.packet,36002),at,index:a.rendered,count:a.plan.included.length};
       return true;
