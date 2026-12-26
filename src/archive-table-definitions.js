@@ -3076,6 +3076,17 @@ const ORIGINAL_TABLE_DEFINITIONS=[
    ['origin','来源或合成结果','记录实际拓印来源或已完成三合的产物，原料消耗归原词条。']
   ])],
   tables:[table('imprinted_affixes','entity','实际取得且值得长期留存的词条。','同名同阶沿用原记录，装卸只更新状态；观签未选不算入库，已消耗最后一枚可结束原记录。',{identityFields:['affix_name','grade'],distinctIdentity:true})]},
+ {name:"错位系统",hash:"e9ba0793535af585",adapter:"wuku.statusbar_e9ba0793535af585",
+  records:[record("concept_marks","概念印记","凝聚后永久随身的印记。",[["effect","常驻效果","印记实际赋予的能力。"],["scope","适用范围","已明确的触发条件、适用对象或限制。"]])],
+  tables:[table("concept_marks","entity","已凝成的具名印记。","同一印记强化时更新原行，调频或跨界后继续保留。")]},
+ {name:"降本增效",hash:"7d1cc1b47b7754ac",adapter:"wuku.statusbar_7d1cc1b47b7754ac",
+  records:[record("modified_targets","改造对象","每个实际施用对象一行。",[["target","改造范围","区分整体与单独改造的部件。"],["count","累计叠算次数","该对象历次生效的总次数。"],["output","有效性能","相对初始基准的当前倍率，每次乘以1.5。"],["cost","整体消耗","相对初始基准的当前消耗比例，每次减半。"],["effect","质变特征","实际出现的功能变化或新用途。"]])],
+  tables:[table("modified_targets","entity","已经完成改造的对象。","跨周期叠加沿用原行，额度重置时保留累计效果，转让后改造仍生效。")]},
+ {name:"试炼空间",hash:"b095640d04dc8c33",adapter:"wuku.statusbar_b095640d04dc8c33",
+  records:[record("creation_stock","创生母本","空间已建成的母本及其可用能力。",[["origin","来源与类型","原型、采购根源或样本来源。"],["ability","特征与用途","可用于试炼的能力和定位。"],["tuning","当前调谐","生效中的调谐结果与可用状态。"]]),
+   record("stigma_roster","圣痕者名录","记录持续拥有空间权限的重要人物。",[["world","原世界与身份","持有者的来历及身份。"],["rank","圣痕阶位","已经授予的阶位及当前有效状态。"],["rights","回流与权限","当前可用权限及重要的长期关联。"]])],
+  tables:[table("creation_stock","entity","已具名的基础母本和新建母本。","同一母本调谐后更新原行，临时对手和一次性残骸不建档。"),
+   table("stigma_roster","entity","正式获授圣痕的具名对象。","升阶与收回更新本人记录，普通试炼者、临时账户和单场胜负不建档。")]},
 ];
 const revisedTableBoundaries = {
  '诸天盲盒':'下一触发或本轮结束写进当前概况。子表只保留实际形成的唯一纪念物和持续纠缠，不能将临时模板装备计入所有物。',

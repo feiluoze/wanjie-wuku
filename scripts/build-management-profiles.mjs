@@ -1,3 +1,4 @@
+import {PROFILE_DATA as reviewed} from '../src/management-profiles-data.js';
 // Offline build only. Reviewed rules come from the normalized current bundled book.
 import { readFile, writeFile } from 'node:fs/promises';
 import { resolve, dirname } from 'node:path';
@@ -11,6 +12,8 @@ const entries = importBook(book, '万界武库V4.1'), input = JSON.parse(await r
 assert(input.schemaVersion === 1 && input.recipes.length === entries.length, '覆盖清单与原世界书数量不一致');
 const names = new Set(), recipes = input.recipes.map(r => {
   const e = entries.find(e => e.entryId === r.entryId && e.name === r.name); assert(e && !names.has(r.name), `条目身份不存在或重复：${r.name}`); names.add(r.name);
+  const prior=reviewed.entries.find(x=>x.entryId===r.entryId && x.contentHash===hash(e.content));
+  if (prior && process.argv.includes('--append')) return prior;
   const resources = inferResources(e);
   // Match the runtime projection; keep original indices so old template IDs survive.
   const templates=r.templates.map((t,i)=>({...t,id:`template_${i}`})).filter(t=>!resources.some(v=>v.labels.some(label=>t.label.includes(label))));

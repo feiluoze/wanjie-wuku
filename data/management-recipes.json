@@ -5577,6 +5577,87 @@
           "ruleQuote": "重点目标拓印计数：[仅记录已拓印过、且未来仍可能继续接触的具名角色已取数量（如 某人：3/5）；一次性路人省略]"
         }
       ]
+    },
+    {
+      "role": "primary",
+      "parent": null,
+      "family": "narrative",
+      "workflows": [],
+      "variantGroup": null,
+      "note": "调频只改变当前判定，既得印记永久保留。",
+      "entryId": "206",
+      "name": "错位系统",
+      "templates": [
+        {
+          "label": "当前错位频道",
+          "category": "record",
+          "ruleQuote": "当前错位频道：[频道名称｜误判身份]"
+        },
+        {
+          "label": "既定偏差基准",
+          "category": "record",
+          "ruleQuote": "既定偏差基准：[系统眼中的{{user}}处境与核心误判逻辑，一行简述]"
+        },
+        {
+          "label": "在案悬赏",
+          "category": "record",
+          "ruleQuote": "在案悬赏：[当前在列的错位委托；无则省略]"
+        },
+        {
+          "label": "已凝概念印记",
+          "category": "record",
+          "ruleQuote": "已凝概念印记：[已获得的概念特质与简明效用；无则省略]"
+        }
+      ]
+    },
+    {
+      "role": "primary",
+      "parent": null,
+      "family": "modifier",
+      "workflows": [],
+      "variantGroup": null,
+      "note": "周期刷新只恢复额度，改造效果继续叠算。",
+      "entryId": "207",
+      "name": "降本增效",
+      "templates": [
+        {
+          "label": "累计改造成果",
+          "category": "record",
+          "ruleQuote": "累计改造成果："
+        }
+      ]
+    },
+    {
+      "role": "primary",
+      "parent": null,
+      "family": "domain",
+      "workflows": [],
+      "variantGroup": null,
+      "note": "主宰净池独立于试炼者临时账户。前台回执仅展示个人权限和收益。",
+      "entryId": "208",
+      "name": "试炼空间",
+      "templates": [
+        {
+          "label": "众生名录",
+          "category": "record",
+          "ruleQuote": "众生名录：[已建创生母本数（含开局基础母本）｜当前招牌或高价值母本简列]"
+        },
+        {
+          "label": "当前动态",
+          "category": "record",
+          "ruleQuote": "当前动态：[待拉入邀请数 / 进行中试炼数]"
+        },
+        {
+          "label": "圣痕者",
+          "category": "record",
+          "ruleQuote": "圣痕者：[在册总数｜重点对象与阶位简列；无则省略]"
+        },
+        {
+          "label": "平台与锚定",
+          "category": "record",
+          "ruleQuote": "平台与锚定：[当前重点投放方向或文明锚定对象；无则省略]"
+        }
+      ]
     }
   ]
 }
