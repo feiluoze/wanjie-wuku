@@ -97,7 +97,7 @@ test('combined updates keep valid members, retry only missing members and abando
   await f.store.transact(next=>{
    next.powers[other.id]=other;
    for(const power of Object.values(next.powers))Object.assign(power,{
-    autoArchiveReview:true,autoArchiveSave:true,autoArchiveStart:0,archiveAuto:{every:1,context:0,combine:true}
+    autoArchiveReview:true,autoArchiveSave:true,autoArchiveStart:0,archiveReadRange:{mode:'recent',mergeCount:1},archiveAuto:{every:1,context:0,combine:true}
    });
   });
   const calls=[];

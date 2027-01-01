@@ -57,7 +57,7 @@ sourceIndex必须原样使用sources条目的index（内部0基索引），不�
 const guide=`仅当explainRules=true时，额外返回guide:{summary:"一句话说明能力玩法",abilities:[{name,description,ruleQuote}]}，1至12个方向。ruleQuote至少6字逐字规则。解释词条真实能力、条件、投入与限制，不能把能力改写为插件的整理、保存功能。guide是规则可能性，不表示玩家已获得或已成功；数量限制只属于guide，不限制事实提取条目数。`;
 
 export function archiveResponseContract(payload){
- const mode=payload.taskMode||'narrative',special=mode==='draft'||mode==='evolution',needFloor=payload.moduleKind==='taishi';
+ const mode=payload.taskMode||'narrative',special=mode==='draft'||mode==='evolution',needFloor=payload.moduleKind==='taishi'||payload.sources?.length>1;
  const outputs=['changes',...(needFloor?['floorReviews']:[]),'message'];
  if(payload.explainRules&&!special)outputs.push('guide');
  if(payload.terminalOrders?.length&&!payload.playerNote&&!special)outputs.push('terminalResults');
@@ -85,7 +85,7 @@ export function archivePreset(payload,{marker='',domain='',task='',terminal='',c
   ['wjwk_stale_snapshots',mode==='narrative'?'旧层补查不回写最新状态。已被同一对象较新正文值取代的旧进度、旧库存、旧位置等快照，使用 changes.staleFields:[{section:fields或details,field:栏目ID,reason:为何是过期状态}] 标注，旧值仍放原字段供程序校验；程序确认该栏目确由较新正文更新后自动忽略，不形成冲突。其余字段正常校验。独立奖励、事件、首次发现和遗漏事实不属于过期快照，不标staleFields；同字段混有这些独立事实时先保真核对，无法分离则uncertainFields。来源未知、正文改写或真实矛盾仍uncertainFields。':''],
   ['wjwk_field_conflicts',mode==='narrative'?`字段冲突隔离：current.lastSourceIndex仅表示整条记录最后一次正文来源（内部0基），不代表所有字段都在该层改变。重查更早的sources时，历史差异不自动证明数值回退，也不能用旧快照覆盖较新现状。明确消耗、损失、重置或更正可以降低数值；不能一律取最大值。若本层变化起点与已知值冲突，且没有明确原因，只搁置受影响字段，继续检查同层独立成果。不要整层返回空changes来掩盖未处理的新事实，不替正文补算差额或累计奖励。
 同一字段混有可靠与冲突内容、无法安全拆分时，保留整个旧字段；独立事实仅在已有合法栏目能准确记录且不重复时提出候选，不能为绕过冲突临时发明表或流水账。changes可附uncertainFields:[{section:"fields或details",field:"声明的字段ID",reason:"具体矛盾"}]，程序会隔离这些字段；保留原候选供核对，同一事实的其他摘要字段也须隔离，不得改写到别处绕过。有效候选可单独保存，不要求额外完整性报告。无法比较identityOnly记录时同样保留未知。`:'' ],
-  ['wjwk_floor_report',payload.moduleKind==='taishi'?'太始天专题仍按分工返回 floorReviews：每个 sources 条目一条，status 为 reviewed 或 uncertain，changeCount 为本角色本层实际 changes 数。普通武库不要求该报告。':''],
+  ['wjwk_floor_report',payload.moduleKind==='taishi'?'太始天专题仍按分工返回 floorReviews：每个 sources 条目一条，status 为 reviewed 或 uncertain，changeCount 为本角色本层实际 changes 数。':payload.sources?.length>1?'多楼层必须逐层提供 floorReviews，无变化也填 0。':''],
   ['wjwk_procedure',taskProcedures[mode]||procedure],
   ['wjwk_output',output],
   ['wjwk_wire_check','本次允许的顶层字段只有：'+(payload.responseContract?.outputs||['changes','message']).join('、')+'。每条先定位原archiveId和recordId，再按recordSchemas复制列ID，只填写有证据的变化。语法自检：每个键名必须完整写成双引号键、冒号、值；值内引号写转义，不能把冒号留在键名引号内。空修改结构为{"changes":[],"message":""}；不要附加完整性报告或协议之外的字段。'],

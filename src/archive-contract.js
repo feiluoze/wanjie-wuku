@@ -23,7 +23,7 @@ export function archiveResponseSchema(payload){
  }
  const properties={changes:{type:'array',maxItems:variants.length?payload.limits?.changes||64:0,items:variants.length?{anyOf:variants}:{type:'object',additionalProperties:false}},floorReviews:{type:'array',items:{type:'object',additionalProperties:false,required:['sourceIndex','status','changeCount'],properties:{sourceIndex:{type:'integer'},status:{enum:['reviewed','uncertain']},changeCount:{type:'integer',minimum:0},reason:{type:'string',maxLength:600}}}},message:{type:'string'}};
  for(const key of ['guide','terminalResults','creationResults'])if(payload.responseContract?.outputs?.includes(key))properties[key]=key==='guide'?{type:'object'}:{type:'array',items:{type:'object'}};
- return {$defs:definitions,type:'object',additionalProperties:false,required:['changes',...(payload.moduleKind==='taishi'?['floorReviews']:[]),'message'],properties};
+ return {$defs:definitions,type:'object',additionalProperties:false,required:['changes',...(payload.moduleKind==='taishi'||payload.sources?.length>1?['floorReviews']:[]),'message'],properties};
 }
 export function archiveFormatOptions(settings,prompt){
  if(!prompt.archiveSchema)return {};

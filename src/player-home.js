@@ -1,18 +1,20 @@
 import {worldSchedules,hasWorldSchedule} from './taishi-schedule.js';
 export { normalizePlayerGuide, currentPlayerGuide } from './player-guide.js';
 import { archiveSources, combinedArchivePrompt } from './archive-review.js';
-import { normalizeArchiveAuto } from './archive-scope.js';
+import { requestSlice, normalizeArchiveAuto } from './archive-scope.js';
 import { assert, text, stable, hash, chatHashes } from './core.js';
 import { archiveContextCurrent as archiveCurrent } from './archives.js';
 
-function combinedSectionIssue(data,key,index){
+function combinedSectionIssue(data,key,sources){
   const section=data?.[key];
   if(!section||typeof section!=='object'||Array.isArray(section))return '缺少词条结果';
   if(!Array.isArray(section.changes))return '缺少成果列表';
-  if(!Array.isArray(section.floorReviews)||section.floorReviews.length!==1)return '缺少该楼层的核对结果';
-  const review=section.floorReviews[0];
+  if(!Array.isArray(section.floorReviews)||section.floorReviews.length!==sources.length)return '缺少该楼层的核对结果';
+  for(const {index} of sources){
+  const review=section.floorReviews.find(r=>r?.sourceIndex===index);
   if(review?.sourceIndex!==index)return '楼层编号不匹配';
   if(review.status!=='reviewed'||!Number.isSafeInteger(review.changeCount)||review.changeCount<0)return '楼层未完成核对';
+  }
   return '';
 }
 // Rule explanations describe possibilities, never ownership or completed events.
@@ -119,15 +121,16 @@ export const playerHomeMethods = {
           first=false;due.add(powerId);this.archiveAutoStatus ||= {};this.archiveAutoStatus[powerId]='正在更新';this.refresh();
           try {
             let group;
+            const shared=requestSlice(sources,p);
             if(!combineUnavailable&&config.combine&&p.autoArchiveSave&&!this.archiveUpdateWaiting()){
               const peers=powerIds.filter(otherId=>otherId!==powerId&&!paused.has(otherId)).map(otherId=>snapshot.state.powers[otherId]).filter(other=>{
                 if(!other?.active||!other.autoArchiveReview||!other.autoArchiveSave||other.autoArchiveStart===undefined||hasWorldSchedule(other)||other.archiveBatch&&other.archiveBatch.cursor<other.archiveBatch.parts.length)return false;
                 const settings=normalizeArchiveAuto(other.archiveAuto);
                 if(!settings.combine||settings.every!==config.every)return false;
                 const pending=archiveSources(snapshot.ctx.chat,snapshot.state,other,{automatic:true});
-                return (due.has(other.id)||pending.length>=settings.every)&&stable(pending[0])===stable(sources[0]);
+                return (due.has(other.id)||pending.length>=settings.every)&&stable(requestSlice(pending,other))===stable(shared);
               });
-              if(peers.length)group=combinedArchivePrompt(snapshot,[p,...peers],sources[0]);
+              if(peers.length)group=combinedArchivePrompt(snapshot,[p,...peers],shared);
             }
             if(!group||group.members[0].powerId!==powerId){
               await this.reviewArchives({silent:true,autoSave:Boolean(p.autoArchiveSave),automatic:true,powerId});
@@ -139,12 +142,12 @@ export const playerHomeMethods = {
                 due.add(member.powerId);
                 const combinedReply=async(current,selected)=>{
                   assert(current.chatKey===snapshot.chatKey&&current.state.id===snapshot.state.id&&stable(current.hashes)===stable(snapshot.hashes)&&
-                    stable(current.state.powers[member.powerId])===stable(snapshot.state.powers[member.powerId])&&stable(selected[0])===stable(sources[0]),'剧情或词条已变化，请重新整理');
+                    stable(current.state.powers[member.powerId])===stable(snapshot.state.powers[member.powerId])&&stable(selected)===stable(shared),'剧情或词条已变化，请重新整理');
                   if(!reply){
                     this.runtimeLog?.step(this.logTask,'合并更新请求',{floor:sources[0].index+1,entries:group.members.map(m=>m.name)});
                     reply=await this.query(group.prompt,{...current,referenceOnly:false},{task:'archive',retryTransient:true});
                   }else this.runtimeLog?.step(this.logTask,'沿用合并更新回复',{floor:sources[0].index+1});
-                  const reason=combinedSectionIssue(reply.data,member.key,sources[0].index);
+                  const reason=combinedSectionIssue(reply.data,member.key,shared);
                   if(reason){
                     const error=Error(reason);
                     error.combinedSectionIssue=true;
@@ -152,6 +155,11 @@ export const playerHomeMethods = {
                     throw error;
                   }
                   const section=reply.data[member.key];
+                  if(shared.length>1){
+                    const order=new Map(shared.map((s,i)=>[s.index,i]));
+                    if(section.changes.some(c=>!order.has(c?.sourceIndex)))throw Object.assign(Error('合并结果楼层不匹配'),{combinedSectionIssue:true});
+                    section.changes.sort((a,b)=>order.get(a.sourceIndex)-order.get(b.sourceIndex));
+                  }
                   const data=Object.fromEntries(Object.keys(group.prompt.archiveSchema.properties[member.key].properties).filter(key=>Object.hasOwn(section,key)).map(key=>[key,section[key]]));
                   return {...reply,data,logId:this.logTask,captured:{...reply.captured,revision:current.state.revision}};
                 };

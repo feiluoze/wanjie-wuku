@@ -1,6 +1,6 @@
 {
   "name": "wanjie-wuku-general-extension",
-  "version": "1.8.7",
+  "version": "1.8.8",
   "private": true,
   "devDependencies": { "fake-indexeddb": "6.2.9" },
   "type": "module",
