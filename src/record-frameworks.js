@@ -26,6 +26,7 @@ export const FRAMEWORK_CATEGORY_LABELS={combat:'直接战斗型',growth:'自身�
 
 // Native row IDs keep their fields and identities. A template never duplicates them.
 const native={
+ "怪物":{"adapted_traits":"abilities"},"亿点小强化":{"permanent_modifiers":"abilities"},"本子主角":{"resonance_links":"members"},"罪犯":{"underground_network":"members"},
  "他化自在大法":{avatars:"members",invocations:"arrangements"},
  "诸天盲盒":{"souvenirs":"assets","entanglements":"arrangements"},
  "瓦学弟":{"mothers":"members","inheritances":"abilities"},

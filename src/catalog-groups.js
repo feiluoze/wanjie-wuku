@@ -9,10 +9,11 @@ const categories=[
   ['角色与规则',[['companions','伙伴关系'],['rules','规则权能']]],
 ];
 const professions=[
-  ['profession-combat','战斗与行动',['武道家','猎人','施法者','超能力者','恶灵','侠盗','驾驶员']],
+  ['profession-combat','战斗与行动',['武道家','猎人','施法者','超能力者','恶灵','侠盗','驾驶员','怪物']],
   ['profession-craft','生产与技艺',['农民','牧民','工匠','厨师','炼金术士','创作者','说书人']],
   ['profession-knowledge','学识与探索',['骇客','教员','学者','预言者','调查员','科学家','修行者','医者']],
-  ['profession-governance','治理与权柄',['领袖','事务官','商贾','巫祭','神灵','异类','诸天典狱长']],
+  ['profession-governance','治理与权柄',['领袖','事务官','商贾','巫祭','神灵','异类','诸天典狱长','罪犯']],
+  ['profession-story','情境与角色',['本子主角']],
 ];
 const professionByName=new Map(professions.flatMap(([id,,names])=>names.map(name=>[name,id])));
 const compare=new Intl.Collator('zh-CN-u-co-pinyin',{numeric:true}).compare;

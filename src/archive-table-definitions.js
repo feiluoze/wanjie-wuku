@@ -3087,6 +3087,166 @@ const ORIGINAL_TABLE_DEFINITIONS=[
    record("stigma_roster","圣痕者名录","记录持续拥有空间权限的重要人物。",[["world","原世界与身份","持有者的来历及身份。"],["rank","圣痕阶位","已经授予的阶位及当前有效状态。"],["rights","回流与权限","当前可用权限及重要的长期关联。"]])],
   tables:[table("creation_stock","entity","已具名的基础母本和新建母本。","同一母本调谐后更新原行，临时对手和一次性残骸不建档。"),
    table("stigma_roster","entity","正式获授圣痕的具名对象。","升阶与收回更新本人记录，普通试炼者、临时账户和单场胜负不建档。")]},
+{
+  "name": "怪物",
+  "hash": "3b598e2da96e5cb3",
+  "adapter": "wuku.statusbar_3b598e2da96e5cb3",
+  "records": [
+    {
+      "id": "adapted_traits",
+      "label": "固化特质",
+      "description": "实际固化的抗性或汲取特质，临时形态不单列。",
+      "fields": [
+        {
+          "id": "subject",
+          "label": "获得途径",
+          "description": "据正文记录获得途径。",
+          "type": "text"
+        },
+        {
+          "id": "effect",
+          "label": "当前效果",
+          "description": "据正文记录当前效果。",
+          "type": "text"
+        },
+        {
+          "id": "state",
+          "label": "适用边界",
+          "description": "据正文记录适用边界。",
+          "type": "text"
+        }
+      ]
+    }
+  ],
+  "tables": [
+    {
+      "id": "adapted_traits",
+      "kind": "entity",
+      "retain": "实际固化的抗性或汲取特质，临时形态不单列。",
+      "update": "同一对象更新原记录，保留仍然有效的内容。"
+    }
+  ]
+},
+{
+  "name": "亿点小强化",
+  "hash": "35bc3e51492cc369",
+  "adapter": "wuku.statusbar_35bc3e51492cc369",
+  "records": [
+    {
+      "id": "permanent_modifiers",
+      "label": "永久参数修正",
+      "description": "仅记录已选定并生效的参数，同一参数合并，候选和滞后倍率留在总览。",
+      "fields": [
+        {
+          "id": "subject",
+          "label": "作用对象与参数",
+          "description": "据正文记录作用对象与参数。",
+          "type": "text"
+        },
+        {
+          "id": "effect",
+          "label": "累计修正值与单位",
+          "description": "据正文记录累计修正值与单位。",
+          "type": "text"
+        },
+        {
+          "id": "state",
+          "label": "生效范围",
+          "description": "据正文记录生效范围。",
+          "type": "text"
+        }
+      ]
+    }
+  ],
+  "tables": [
+    {
+      "id": "permanent_modifiers",
+      "kind": "entity",
+      "retain": "仅记录已选定并生效的参数，同一参数合并，候选和滞后倍率留在总览。",
+      "update": "同一对象更新原记录，保留仍然有效的内容。"
+    }
+  ]
+},
+{
+  "name": "本子主角",
+  "hash": "d7c4501059d2ac6a",
+  "adapter": "wuku.statusbar_d7c4501059d2ac6a",
+  "records": [
+    {
+      "id": "resonance_links",
+      "label": "共鸣关系",
+      "description": "只保留已形成的长期连接，同一对象沿用原行。",
+      "fields": [
+        {
+          "id": "subject",
+          "label": "共鸣对象",
+          "description": "据正文记录共鸣对象。",
+          "type": "text"
+        },
+        {
+          "id": "effect",
+          "label": "印记与效果",
+          "description": "据正文记录印记与效果。",
+          "type": "text"
+        },
+        {
+          "id": "state",
+          "label": "连接状态",
+          "description": "据正文记录连接状态。",
+          "type": "text"
+        }
+      ]
+    }
+  ],
+  "tables": [
+    {
+      "id": "resonance_links",
+      "kind": "entity",
+      "retain": "只保留已形成的长期连接，同一对象沿用原行。",
+      "update": "同一对象更新原记录，保留仍然有效的内容。"
+    }
+  ]
+},
+{
+  "name": "罪犯",
+  "hash": "d6584ec287d0f7da",
+  "adapter": "wuku.statusbar_d6584ec287d0f7da",
+  "records": [
+    {
+      "id": "underground_network",
+      "label": "地下网络",
+      "description": "持续影响势力的组织和关键合作者，同一势力接续更新。",
+      "fields": [
+        {
+          "id": "subject",
+          "label": "身份与归属",
+          "description": "据正文记录身份与归属。",
+          "type": "text"
+        },
+        {
+          "id": "effect",
+          "label": "掌握的资源或据点",
+          "description": "据正文记录掌握的资源或据点。",
+          "type": "text"
+        },
+        {
+          "id": "state",
+          "label": "合作关系与现状",
+          "description": "据正文记录合作关系与现状。",
+          "type": "text"
+        }
+      ]
+    }
+  ],
+  "tables": [
+    {
+      "id": "underground_network",
+      "kind": "entity",
+      "retain": "持续影响势力的组织和关键合作者，同一势力接续更新。",
+      "update": "同一对象更新原记录，保留仍然有效的内容。"
+    }
+  ]
+},
 ];
 const revisedTableBoundaries = {
  '诸天盲盒':'下一触发或本轮结束写进当前概况。子表只保留实际形成的唯一纪念物和持续纠缠，不能将临时模板装备计入所有物。',

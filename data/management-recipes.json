@@ -5658,6 +5658,241 @@
           "ruleQuote": "平台与锚定：[当前重点投放方向或文明锚定对象；无则省略]"
         }
       ]
+    },
+    {
+      "role": "primary",
+      "parent": null,
+      "family": "growth",
+      "workflows": [],
+      "variantGroup": null,
+      "note": "实际固化的抗性或汲取特质，临时形态不单列。",
+      "entryId": "209",
+      "name": "怪物",
+      "templates": [
+        {
+          "label": "真身设定",
+          "category": "record",
+          "ruleQuote": "真身设定：[当前自定义的【真身原型】与【核心特质】]"
+        },
+        {
+          "label": "当前评级",
+          "category": "record",
+          "ruleQuote": "当前评级：[①—⑨的配置与名称]"
+        },
+        {
+          "label": "形态与威压",
+          "category": "record",
+          "ruleQuote": "形态与威压：[当前处于 纯真身 / 半异化 / 拟态人形；威压与认知污染开关状态]"
+        },
+        {
+          "label": "已适应与汲取特质",
+          "category": "record",
+          "ruleQuote": "已适应与汲取特质：[通过吞噬、同化或承受攻击实际固化的抗性与附加微末特质；无则省略]"
+        },
+        {
+          "label": "生态与持续效果",
+          "category": "record",
+          "ruleQuote": "生态与持续效果：[④以上记录已展开的领地异化或眷属生态，及⑧以上持续生效的认知畸变领域；未开启则省略]"
+        }
+      ]
+    },
+    {
+      "role": "support",
+      "parent": "怪物",
+      "family": "support",
+      "workflows": [],
+      "variantGroup": null,
+      "note": "随所属主词条使用。",
+      "entryId": "210",
+      "name": "怪物·生态尺度与形态详解",
+      "templates": []
+    },
+    {
+      "role": "primary",
+      "parent": null,
+      "family": "cycle",
+      "workflows": [],
+      "variantGroup": null,
+      "note": "仅记录已选定并生效的参数，同一参数合并，候选和滞后倍率留在总览。",
+      "entryId": "211",
+      "name": "亿点小强化",
+      "templates": [
+        {
+          "label": "当前周期状态",
+          "category": "record",
+          "ruleQuote": "当前周期状态：[待抽取／待抉择／已完成本期／待决周期：X]"
+        },
+        {
+          "label": "当前滞后层数",
+          "category": "record",
+          "ruleQuote": "当前滞后层数：[n层]（当前适用倍率：2^n倍）"
+        },
+        {
+          "label": "当期三选一",
+          "category": "record",
+          "ruleQuote": "当期三选一：[仅在待抉择时列出3项完整词条、量化值与描述；否则省略]"
+        },
+        {
+          "label": "已生效修正",
+          "category": "record",
+          "ruleQuote": "已生效修正：[按参数汇总永久修正，相同条目合并数值；无则填“暂无”]"
+        },
+        {
+          "label": "待决周期",
+          "category": "record",
+          "ruleQuote": "待决周期：[X；无则填“0”]"
+        }
+      ]
+    },
+    {
+      "role": "primary",
+      "parent": null,
+      "family": "narrative",
+      "workflows": [],
+      "variantGroup": null,
+      "note": "保留已经发生且影响后续的变化。",
+      "entryId": "212",
+      "name": "总有办法解决",
+      "templates": [
+        {
+          "label": "已解决的重要困境",
+          "category": "record",
+          "ruleQuote": "无论遭遇什么情景、问题、困境或局势，总有办法解决。"
+        }
+      ]
+    },
+    {
+      "role": "primary",
+      "parent": null,
+      "family": "relationship",
+      "workflows": [],
+      "variantGroup": null,
+      "note": "只保留已形成的长期连接，同一对象沿用原行。",
+      "entryId": "213",
+      "name": "本子主角",
+      "templates": [
+        {
+          "label": "角色模板",
+          "category": "record",
+          "ruleQuote": "角色模板：[本子男主／本子女主／自定义主角]"
+        },
+        {
+          "label": "题材与路线",
+          "category": "record",
+          "ruleQuote": "题材与路线：[当前题材标签、角色路线]"
+        },
+        {
+          "label": "当前评级",
+          "category": "record",
+          "ruleQuote": "当前评级：[①—⑨及对应等级]"
+        },
+        {
+          "label": "成长记录",
+          "category": "record",
+          "ruleQuote": "成长记录：[能量储备、身体强化、技艺感悟与经验收益]"
+        },
+        {
+          "label": "共鸣关系",
+          "category": "record",
+          "ruleQuote": "共鸣关系：[已形成的超凡印记与有效连接]"
+        },
+        {
+          "label": "本源权柄",
+          "category": "record",
+          "ruleQuote": "本源权柄：[⑦以上的生命权能、⑧以上的欲望法则、⑨的大欲天权柄；未开放时省略]"
+        }
+      ]
+    },
+    {
+      "role": "support",
+      "parent": "本子主角",
+      "family": "support",
+      "workflows": [],
+      "variantGroup": null,
+      "note": "随所属主词条使用。",
+      "entryId": "214",
+      "name": "本子主角·角色适性与情境机制详解",
+      "templates": []
+    },
+    {
+      "role": "primary",
+      "parent": null,
+      "family": "domain",
+      "workflows": [],
+      "variantGroup": null,
+      "note": "持续影响势力的组织和关键合作者，同一势力接续更新。",
+      "entryId": "215",
+      "name": "罪犯",
+      "templates": [
+        {
+          "label": "当前强度",
+          "category": "record",
+          "ruleQuote": "当前强度：[①—⑨的配置与名称]"
+        },
+        {
+          "label": "地下身份与社会关系",
+          "category": "record",
+          "ruleQuote": "地下身份与社会关系：[已建立的身份、关系及其实际状态；无则省略]"
+        },
+        {
+          "label": "财富与产业",
+          "category": "record",
+          "ruleQuote": "财富与产业：[实际掌握的财富、产业、据点及其他资产；无则省略]"
+        },
+        {
+          "label": "组织与地下网络",
+          "category": "record",
+          "ruleQuote": "组织与地下网络：[已建立的组织、成员、合作势力与交易网络；无则省略]"
+        },
+        {
+          "label": "超凡罪域与规则权柄",
+          "category": "record",
+          "ruleQuote": "超凡罪域与规则权柄：[④以上记录超凡身份与领域，⑦以上记录窃取或篡改的规则成果；未开放则省略]"
+        }
+      ]
+    },
+    {
+      "role": "support",
+      "parent": "罪犯",
+      "family": "support",
+      "workflows": [],
+      "variantGroup": null,
+      "note": "随所属主词条使用。",
+      "entryId": "216",
+      "name": "罪犯·领域与权柄详解",
+      "templates": []
+    },
+    {
+      "role": "primary",
+      "parent": null,
+      "family": "growth",
+      "workflows": [],
+      "variantGroup": null,
+      "note": "保留已经发生且影响后续的变化。",
+      "entryId": "217",
+      "name": "绝世美少女系统",
+      "templates": [
+        {
+          "label": "宿主",
+          "category": "record",
+          "ruleQuote": "宿主：［宿主姓名］"
+        },
+        {
+          "label": "当前阶段",
+          "category": "record",
+          "ruleQuote": "当前阶段：［阶段名称］"
+        },
+        {
+          "label": "整体进度",
+          "category": "record",
+          "ruleQuote": "整体进度：［百分比］"
+        },
+        {
+          "label": "当前任务",
+          "category": "record",
+          "ruleQuote": "当前任务：［任务名称或无］"
+        }
+      ]
     }
   ]
 }

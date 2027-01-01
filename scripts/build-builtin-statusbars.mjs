@@ -2,7 +2,7 @@ import {BUILTIN_STATUSBARS as reviewed} from '../src/builtin-statusbar-data.js';
 // Use the actual shipped runtime book (including reviewed overrides), never a historic author export.
 import {builtinEntries} from '../src/builtin-worldbook.js';import {writeFile} from 'node:fs/promises';import {hash} from '../src/primitives.js';
 export function extractStatusbar(entry){
- const match=/<状态栏>\s*([\s\S]*?)(?=\n\s*<(?!\/状态栏)[^\n>]+>|<\/状态栏>|$)/.exec(entry.content),block=match?.[1].trim()||'',groups=[];let group;
+ const match=/<状态栏>\s*([\s\S]*?)(?=\n\s*<(?!\/状态栏)[^\n>]+>|<\/状态栏>|$)/.exec(entry.content),block=match?.[1].trim()||(entry.name==='绝世美少女系统'?entry.content.match(/【绝世美少女系统】\s*宿主：[\s\S]*?管理员权限：已开放/)?.[0]:'')||'',groups=[];let group;
  const labelled=block.split('\n').map(line=>/^【([^】]+)】[：:]\s*(.*)$/.exec(line.trim())).filter(Boolean);
  const bullets=block.split('\n').map(line=>/^\s*[-*]\s+([^：:\n]{1,50})[：:]\s*(.*)$/.exec(line.trim())).filter(Boolean);
  if(labelled.length){
