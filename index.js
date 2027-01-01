@@ -49,8 +49,8 @@ import { RoleBridge, COMMIT_KEY, at, bindingKey, suggestedBindings, validateRole
 
 export class WukuApp {
   constructor() {
-    this.settings = getSettings(); this.apiKey = getApiKey(); this.store = new ChatStore(); this.plans = []; this.selected = null; this.powerId = null; this.busy = false; this.committing = false; this.mainBusy = false; this.controller = null; this.pendingSync = null; this.restoreCandidate = null; this.pendingManagement = null; this.managementDraft = null; this.adapterDraft = null; this.archiveDraft = null; this.pendingArchiveReview = null; this.memoryDraft = null; this.memoryAttempt = null; this.manualStoryDraft = null; this.workflowDraft = null; this.currentKey = null;
-    this.settings.catalog = withBuiltinCatalog(this.settings.catalog);
+    this.reloadSettings(); this.apiKey = getApiKey(); this.store = new ChatStore(); this.plans = []; this.selected = null; this.powerId = null; this.busy = false; this.committing = false; this.mainBusy = false; this.controller = null; this.pendingSync = null; this.restoreCandidate = null; this.pendingManagement = null; this.managementDraft = null; this.adapterDraft = null; this.archiveDraft = null; this.pendingArchiveReview = null; this.memoryDraft = null; this.memoryAttempt = null; this.manualStoryDraft = null; this.workflowDraft = null; this.currentKey = null;
+
     this.model = new ModelConnection({ context: getContext, settings: () => this.settings, getKey: () => this.apiKey });
     this.chatHooks = []; this.destroyed = false;
     this.runtimeLog=new RuntimeLog({scope:()=>{try{return scope(getContext()).key;}catch{return getContext()?.userHandle?'user:'+hash(getContext().userHandle):'';}},secret:()=>[this.apiKey,...(this.requestSecrets||[]),...accountSecrets()],version:VERSION});
@@ -365,6 +365,10 @@ export class WukuApp {
       if (snapshot.roleView) this.role.assertCapture(snapshot.roleView.capture, snapshot.state.roleLink);
       return { data, captured, contextHash:archiveRebased?hash(stable(chatHashes(getContext().chat))):contextHash, logId,archiveRebased,referenceFingerprint:reference.fingerprint,...(prompt.setupReferences||prompt.personReferences?{referencePacket:reference}:{}) };
     } catch(error){if(['查询期间剧情发生变化，本次旧结果已丢弃','准备世界书期间剧情已变化，请重试','档案已经变化，本次旧结果已丢弃','聊天已经切换，本次结果不会写入其他聊天'].includes(error.message)){error.name='ContextChangedError';error.requestStage='context';}error.requestStage ||= requestStage;if(error.jsonDiagnostic&&rawResponse!==undefined){this.runtimeLog?.failureResponse(logId,rawResponse,'',error.jsonDiagnostic);if(prompt.archivePowerId&&!prompt.setupReferences&&!prompt.personReferences&&!taishiWorkflow&&typeof rawResponse==='string'&&rawResponse.length<=120000)error.archiveResponseFailure={raw:rawResponse,error:error.message,diagnostic:error.jsonDiagnostic,contract:prompt.archiveSchema,captured:{...captured},contextHash,referenceFingerprint:referenceReport?.fingerprint||''};}if(error.jsonDiagnostic)this.runtimeLog?.step(logId,'JSON诊断',error.jsonDiagnostic);this.runtimeLog?.step(logId,'请求失败',{stage:error.requestStage,error:error.message});if(referenceReport)referenceReport.status=controller.signal.aborted?'已取消':'请求或校验失败';throw error;} finally { if (this.controller === controller) { this.controller = null; this.busy = false; this.refresh(); } }
+  }
+  reloadSettings() {
+    this.settings = getSettings();
+    this.settings.catalog = withBuiltinCatalog(this.settings.catalog);
   }
   async manage() {
     let names = []; try { names = await worldInfoNames(); } catch { /* JSON import is always available. */ }
@@ -835,7 +839,7 @@ export class WukuApp {
         assert(!this.busy&&!this.mainBusy&&!this.committing,'请等待当前任务结束');
         const routes=Object.fromEntries(Object.entries(data.values||{}).filter(([k])=>k.startsWith('route:')).map(([k,v])=>[k.slice(6),v]));
         const fallbacks=Object.fromEntries(Object.keys(routes).map(task=>[task,[data.values?.['fallback1:'+task],data.values?.['fallback2:'+task]].filter(Boolean)]));
-        saveTaskRoutes(routes,getContext(),fallbacks);this.settings=getSettings();this.ui.closeDialog();this.refresh();return this.notice('主连接与备用顺序已保存，任务按配置的顺序尝试连接。');
+        saveTaskRoutes(routes,getContext(),fallbacks);this.reloadSettings();this.ui.closeDialog();this.refresh();return this.notice('主连接与备用顺序已保存，任务按配置的顺序尝试连接。');
       }
       case 'select-power': this.ui.space = powerSpace(this.store.read().powers[data.id]); this.powerId = data.id; this.plans = []; this.selected = null; return this.refresh();
       case 'select-operation': this.selected = this.ui.view.operations.find(op => op.id === data.id); return this.refresh();
@@ -979,12 +983,12 @@ export class WukuApp {
       case 'apply-api-profile': {
         assert(!this.busy && !this.committing,'请等待当前任务结束再切换连接');
         this.cancel();this.modelListController?.abort();applyConnectionProfile(data.id);
-        this.settings=getSettings();this.apiKey=getApiKey();this.pendingSync=null;this.plans=[];
+        this.reloadSettings();this.apiKey=getApiKey();this.pendingSync=null;this.plans=[];
         this.refresh();return this.action('settings',{});
       }
       case 'delete-api-profile': {
         const id=data.values?.connectionProfile;assert(id,'请先选择一个已保存方案');
-        deleteConnectionProfile(id);this.settings=getSettings();this.apiKey=getApiKey();
+        deleteConnectionProfile(id);this.reloadSettings();this.apiKey=getApiKey();
         await this.action('settings',{});return this.notice('已删除方案；当前连接保持可用。');
       }
       case 'save-api-profile':
@@ -997,7 +1001,7 @@ export class WukuApp {
         if(name==='save-api-profile') {
           saveConnectionProfile({id:v.connectionProfile || '',name:v.profileName,settings:next,apiKey:key});
         } else { next.activeConnectionProfile='';await saveSettings(next,getContext(),key); }
-        this.settings=getSettings();this.apiKey=getApiKey();this.pendingSync=null;this.plans=[];
+        this.reloadSettings();this.apiKey=getApiKey();this.pendingSync=null;this.plans=[];
         this.ui.closeDialog();this.refresh();return this.notice(name==='save-api-profile'?'API方案已保存并启用，所有聊天共用。':'当前连接已保存，所有聊天共用。');
       }
       case 'generate': return this.generate();

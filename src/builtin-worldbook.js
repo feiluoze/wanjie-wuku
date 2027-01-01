@@ -1,6 +1,7 @@
 import { BUILTIN_WORLDBOOK as book } from './builtin-worldbook-data.js';
 import { assert, clone, hash, stable, isDedicatedEntry } from './primitives.js';
 export const BUILTIN_BOOK_NAME = book.entries[0].book;
+export const isBuiltinBook = name => name === BUILTIN_BOOK_NAME || /^万界武库\s*(?:v\d+(?:\.\d+)*)?\s*·\s*内置$/i.test(name);
 export function importedCatalogBooks(catalog = []) {
   const counts = new Map();
   for (const entry of catalog) if (entry.book && entry.book !== BUILTIN_BOOK_NAME) counts.set(entry.book, (counts.get(entry.book) || 0) + 1);
